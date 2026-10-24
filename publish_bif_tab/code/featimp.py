@@ -15,7 +15,7 @@
 # import matplotlib.pyplot as plt
 # import pickle
 # import autodp
-from autodp import privacy_calibrator
+# from autodp import privacy_calibrator
 #from models.nn_3hidden import FC, FC_net
 # from itertools import combinations, chain
 # import argparse
@@ -270,7 +270,7 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
         optimizer = optim.Adam(model.parameters(), lr=args.lr)
         # optimizer = optim.Adadelta(model.parameters(), lr=args.lr, rho=0.9, eps=1e-06, weight_decay=0)
         how_many_epochs = args.epochs
-        how_many_iter = np.int(num_samples_tr / args.batch)
+        how_many_iter = int(num_samples_tr / args.batch)
         training_loss_per_epoch = np.zeros(how_many_epochs)
         annealing_steps = float(8000. * how_many_epochs)
         beta_func = lambda s: min(s, annealing_steps) / annealing_steps
