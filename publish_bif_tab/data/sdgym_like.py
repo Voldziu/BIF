@@ -4,9 +4,8 @@ import urllib.request
 
 import numpy as np
 
-
-BASE_URL = 'http://sdgym.s3.amazonaws.com/datasets/'
-DATA_PATH = os.path.join(os.path.dirname(__file__), 'data')
+BASE_URL = "http://sdgym.s3.amazonaws.com/datasets/"
+DATA_PATH = os.path.join(os.path.dirname(__file__), "data")
 
 
 def _load_json(path):
@@ -26,26 +25,27 @@ def _load_file(filename, loader):
 def _get_columns(metadata):
     categorical_columns = list()
     ordinal_columns = list()
-    for column_idx, column in enumerate(metadata['columns']):
-        if column['type'] == 'categorical':
+    for column_idx, column in enumerate(metadata["columns"]):
+        if column["type"] == "categorical":
             categorical_columns.append(column_idx)
-        elif column['type'] == 'ordinal':
+        elif column["type"] == "ordinal":
             ordinal_columns.append(column_idx)
 
     return categorical_columns, ordinal_columns
 
 
 def load_dataset(name, benchmark=False):
-    data = _load_file(name + '.npz', np.load)
-    meta = _load_file(name + '.json', _load_json)
+    data = _load_file(name + ".npz", np.load)
+    meta = _load_file(name + ".json", _load_json)
 
     categorical_columns, ordinal_columns = _get_columns(meta)
 
-    train = data['train']
+    train = data["train"]
     if benchmark:
-        return train, data['test'], meta, categorical_columns, ordinal_columns
+        return train, data["test"], meta, categorical_columns, ordinal_columns
 
     return train, categorical_columns, ordinal_columns
 
-if __name__=="__main__":
+
+if __name__ == "__main__":
     load_dataset("adult")

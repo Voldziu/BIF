@@ -16,7 +16,7 @@ code/models/*.pt
 
 .vibe-wise/
 .venv/
-docs/
+docs-paper/
 
 __pycache__/
 

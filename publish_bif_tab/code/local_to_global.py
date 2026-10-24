@@ -12,15 +12,14 @@ def main():
     print(ll)
     print("num points:", len(ll))
 
-    #sum argsort and those will be the points
+    # sum argsort and those will be the points
 
     points = np.sum(ll, axis=0)
 
     allpoints_argsort = np.argsort(points)
-    str_allpoints  = ",".join([str(a) for a in allpoints_argsort])
+    str_allpoints = ",".join([str(a) for a in allpoints_argsort])
     print(str_allpoints)
 
 
 if __name__ == "__main__":
     main()
-

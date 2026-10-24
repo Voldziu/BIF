@@ -1,29 +1,28 @@
-from train_network import get_data, get_net, test
-from train_network import train as train_network
-from featimp import shuffle_data, loss_function
-from featimp import test_pruned_syn, train_switches, test_get_switches, test_pruned
-
-
-from models.switch_MLP import Model_switchlearning #switch_nn/local
-from models.switch_MLP import Modelnn #global
 import argparse
 import os
-import numpy as np
 import sys
+from datetime import UTC, datetime
+
+import numpy as np
 import torch
 import yaml
-from datetime import datetime, timezone
+from featimp import test_get_switches, test_pruned, test_pruned_syn, train_switches
+from train_network import get_data, get_net, train as train_network
+
 ########################3
 # ARGS
+
 
 def get_args():
     parser = argparse.ArgumentParser()
     # general
-    parser.add_argument("--dataset", default="xor") #xor, orange_skin, nonlinear_additive, alternating, syn4, syn5, syn6, adult_short, credit, intrusion
+    parser.add_argument(
+        "--dataset", default="xor"
+    )  # xor, orange_skin, nonlinear_additive, alternating, syn4, syn5, syn6, adult_short, credit, intrusion
     parser.add_argument("--load_dataset", default=1, type=int)
     parser.add_argument("--method", default="nn")
     parser.add_argument("--batch", default=200, type=int)
-    parser.add_argument("--epochs", default=5, type=int) # 7
+    parser.add_argument("--epochs", default=5, type=int)  # 7
     parser.add_argument("--lr", default=0.01, type=float)
     # for switch training
     parser.add_argument("--num_Dir_samples", default=200, type=int)
@@ -47,12 +46,14 @@ def get_args():
     parser.add_argument("--runs_num", default=5, type=int)
 
     # training a mdel
-    parser.add_argument("--mode", default="train") # test, train
-    parser.add_argument("--testtype", default="local") #global, local
-    parser.add_argument("--prune", default=1, type=int) #tests the subset of features
+    parser.add_argument("--mode", default="train")  # test, train
+    parser.add_argument("--testtype", default="local")  # global, local
+    parser.add_argument("--prune", default=1, type=int)  # tests the subset of features
     parser.add_argument("--ktop", default=5, type=int)
-    parser.add_argument("--met", default=4, type=int) #0-bif,  1-shap, 2-invase 3-l2x 4-lime
-    parser.add_argument("--train_epochs", default=500, type=int) #500
+    parser.add_argument(
+        "--met", default=4, type=int
+    )  # 0-bif,  1-shap, 2-invase 3-l2x 4-lime
+    parser.add_argument("--train_epochs", default=500, type=int)  # 500
     parser.add_argument("--which_net", default="FC")
     # parse
     args = parser.parse_args()
@@ -61,14 +62,27 @@ def get_args():
         with open("utils/params.yml") as f:
             opt = yaml.safe_load(f)
         for key, params in opt.items():
-            if key==args.dataset:
+            if key == args.dataset:
                 for key, value in params.items():
                     setattr(args, key, value)
-        print("arguments: {}".format(str(args)))
+        print(f"arguments: {str(args)}")
 
     return args
 
-synthetic = ["xor", "subtract", "xor_mean5", "orange_skin", "orange_skin_mean5", "nonlinear_additive", "alternating", "syn4", "syn4_mean5", "syn5", "syn6"]
+
+synthetic = [
+    "xor",
+    "subtract",
+    "xor_mean5",
+    "orange_skin",
+    "orange_skin_mean5",
+    "nonlinear_additive",
+    "alternating",
+    "syn4",
+    "syn4_mean5",
+    "syn5",
+    "syn6",
+]
 
 checkpoints = {
     "subtract": "checkpoints/subtract_nn_LR_model0_epochs_500_acc_0.99.npy",
@@ -80,8 +94,7 @@ checkpoints = {
     "syn6": "checkpoints/syn6_nn_LR_model0_epochs_500_acc_0.74.npy",
     "adult_short": "checkpoints/adult_short_nn_LR_model0_epochs_2000_acc_0.84.npy",
     "credit": "checkpoints/credit_nn_LR_model0_epochs_2000_acc_0.97.npy",
-    "intrusion": "checkpoints/intrusion_nn_LR_model0_epochs_250_acc_0.96.npy"
-
+    "intrusion": "checkpoints/intrusion_nn_LR_model0_epochs_250_acc_0.96.npy",
 }
 
 
@@ -90,7 +103,8 @@ def write_to_csv(args, accuracy, date):
     filename = f"results/grad_results_{args.dataset}.csv"
     with open(filename, "a+") as file:
         file.write(
-            f"{args.point_estimate}, {args.switch_nn}, {args.kl_term}, {args.alpha}, {args.batch}, {args.epochs}, {args.lr}, {args.num_Dir_samples},-,-,{accuracy},-,{date}\n")
+            f"{args.point_estimate}, {args.switch_nn}, {args.kl_term}, {args.alpha}, {args.batch}, {args.epochs}, {args.lr}, {args.num_Dir_samples},-,-,{accuracy},-,{date}\n"
+        )
 
 
 def main():
@@ -103,7 +117,17 @@ def main():
     # DATA
 
     args = get_args()
-    X, Xtst, y, ytst, x_tot, y_tot, datatypes_tr, datatypes_tst, datatypes_tst_num_relevantfeatures = get_data(args, synthetic)
+    (
+        X,
+        Xtst,
+        y,
+        ytst,
+        x_tot,
+        y_tot,
+        datatypes_tr,
+        datatypes_tst,
+        datatypes_tst_num_relevantfeatures,
+    ) = get_data(args, synthetic)
 
     #####################################
     # TRAINING MODEL with data from scratch. this model is used to infer the feature importance weights
@@ -111,10 +135,14 @@ def main():
     model, criterion, optimizer = get_net(x_tot, args)
 
     if not args.train_model and args.dataset not in checkpoints:
-        sys.exit(f"No checkpoint for {args.dataset}. Please add path to checkpoints or select args.train_model")
+        sys.exit(
+            f"No checkpoint for {args.dataset}. Please add path to checkpoints or select args.train_model"
+        )
 
-    if args.train_model and args.mode == 'train':
-        saved_model_path = train_network(args, model, optimizer,criterion, X, Xtst, y, ytst) + ".npy"
+    if args.train_model and args.mode == "train":
+        saved_model_path = (
+            train_network(args, model, optimizer, criterion, X, Xtst, y, ytst) + ".npy"
+        )
     else:
         saved_model_path = checkpoints[args.dataset]
     ##############
@@ -132,7 +160,9 @@ def main():
 
     switch_path = None
     if args.train_switches:
-        switch_path = train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes_tst)
+        switch_path = train_switches(
+            args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes_tst
+        )
 
     ####################################3
     # TEST SWITCHES (BOTH LOCAL AND GLOBAL)
@@ -146,7 +176,19 @@ def main():
 
     # get switches
     if args.switch_nn:  # getting lcaol switches from the importance net
-        S, datatypes_test_samp_arg, datatypes_test_samp_onehot, inputs_test_samp = test_get_switches(args.dataset, args.switch_nn, False, output_num, Xtst, ytst, datatypes_tst, args, switch_path)
+        S, datatypes_test_samp_arg, datatypes_test_samp_onehot, inputs_test_samp = (
+            test_get_switches(
+                args.dataset,
+                args.switch_nn,
+                False,
+                output_num,
+                Xtst,
+                ytst,
+                datatypes_tst,
+                args,
+                switch_path,
+            )
+        )
         print("Got local switches from the importance network")
         if not args.point_estimate:
             S = torch.mean(S, axis=2)
@@ -156,24 +198,33 @@ def main():
         else:
             global_switch_path = switch_path
         ts = os.path.getmtime(global_switch_path)
-        print("switches from: ", global_switch_path,"\n", datetime.fromtimestamp(ts, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S'))
+        print(
+            "switches from: ",
+            global_switch_path,
+            "\n",
+            datetime.fromtimestamp(ts, tz=UTC).strftime("%Y-%m-%d %H:%M:%S"),
+        )
         S = torch.load(global_switch_path)
         print(f"Switch global loaded: {S}")
         inputs_test_samp = torch.Tensor(Xtst)
         datatypes_test_samp_arg = None
 
-    if (args.dataset in synthetic):
+    if args.dataset in synthetic:
         # mcc how many important features have been detected (true positive features)
-        accuracy = test_pruned_syn(S, args, Xtst, ytst, datatypes_tst, datatypes_test_samp_arg, synthetic)
+        accuracy = test_pruned_syn(
+            S, args, Xtst, ytst, datatypes_tst, datatypes_test_samp_arg, synthetic
+        )
     else:
         # classification accuracy with a subset of features
-        accuracy = test_pruned(S, inputs_test_samp, args.ktop_real, saved_model_path, Xtst, ytst, args)
+        accuracy = test_pruned(
+            S, inputs_test_samp, args.ktop_real, saved_model_path, Xtst, ytst, args
+        )
 
     print("Tested on the subset of features chosen for each instance")
 
     datetime_uni = datetime.now()
     date = datetime_uni.strftime("%d/%m/%y")
-    date_time = datetime_uni.strftime('%Y-%m-%d %H:%M:%S')
+    date_time = datetime_uni.strftime("%Y-%m-%d %H:%M:%S")
     print(date_time)
 
     write_to_csv(args, accuracy, date)

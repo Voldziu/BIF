@@ -3,93 +3,165 @@
 2.
 """
 
-__author__ = 'mijung'
+__author__ = "mijung"
 
+import argparse
 import os
+import pickle
 import sys
-import scipy
-import scipy.io
+from itertools import chain, combinations
+
 import numpy as np
 import numpy.random as rn
-from sklearn.metrics import roc_curve,auc
-from sklearn import preprocessing
-import matplotlib.pyplot as plt
-import pickle
-#from autodp import privacy_calibrator
-from models.nn_3hidden import FC, FC_net
-from itertools import combinations, chain
-import argparse
-from sklearn.metrics import matthews_corrcoef
+import torch
 import torch.nn as nn
 import torch.optim as optim
-import torch
+
+# from autodp import privacy_calibrator
+from models.nn_3hidden import FC, FC_net
+from sklearn.metrics import matthews_corrcoef
+
 mvnrnd = rn.multivariate_normal
 from pathlib import Path
+
 sys.path.append(str(Path(sys.path[0]).resolve().parent / "data"))
-from tab_dataloader import load_adult, load_credit, load_adult_short
-from tab_dataloader import load_intrusion, load_covtype
-from make_synthetic_datasets import generate_data
-from make_synthetic_datasets import generate_invase
-from synthetic_data_loader import synthetic_data_loader
-from numpy import genfromtxt
 import json
+
+from make_synthetic_datasets import generate_data, generate_invase
+from synthetic_data_loader import synthetic_data_loader
+from tab_dataloader import load_adult_short, load_credit, load_intrusion
 
 # dataset name -> (generator, generator datatype, save path, whether datatypes are saved)
 SYNTHETIC_GENERATORS = {
     "xor": (generate_data, "XOR", "../data/synthetic/XOR/dataset_XOR.npy", False),
-    "subtract": (generate_data, "subtract", "../data/synthetic/subtract/dataset_subtract.npy", False),
-    "xor_mean5": (generate_data, "XOR_mean5", "../data/synthetic/XOR/dataset_XOR_mean5.npy", False),
-    "orange_skin": (generate_data, "orange_skin", "../data/synthetic/orange_skin/dataset_orange_skin.npy", False),
-    "orange_skin_mean5": (generate_data, "orange_skin_mean5", "../data/synthetic/orange_skin/dataset_orange_skin_mean5.npy", False),
-    "nonlinear_additive": (generate_data, "nonlinear_additive", "../data/synthetic/nonlinear_additive/dataset_nonlinear_additive.npy", False),
+    "subtract": (
+        generate_data,
+        "subtract",
+        "../data/synthetic/subtract/dataset_subtract.npy",
+        False,
+    ),
+    "xor_mean5": (
+        generate_data,
+        "XOR_mean5",
+        "../data/synthetic/XOR/dataset_XOR_mean5.npy",
+        False,
+    ),
+    "orange_skin": (
+        generate_data,
+        "orange_skin",
+        "../data/synthetic/orange_skin/dataset_orange_skin.npy",
+        False,
+    ),
+    "orange_skin_mean5": (
+        generate_data,
+        "orange_skin_mean5",
+        "../data/synthetic/orange_skin/dataset_orange_skin_mean5.npy",
+        False,
+    ),
+    "nonlinear_additive": (
+        generate_data,
+        "nonlinear_additive",
+        "../data/synthetic/nonlinear_additive/dataset_nonlinear_additive.npy",
+        False,
+    ),
     # the instance depends on 5 features
-    "alternating": (generate_data, "alternating", "../data/synthetic/alternating/dataset_alternating.npy", True),
+    "alternating": (
+        generate_data,
+        "alternating",
+        "../data/synthetic/alternating/dataset_alternating.npy",
+        True,
+    ),
     # the instant depends only on 1 feature, all other features for all the instances in the dataset are either 1 or 0
-    "syn4": (generate_invase, "syn4", "../data/synthetic/invase/dataset_syn4.npy", True),
-    "syn4_mean5": (generate_invase, "syn4", "../data/synthetic/invase/dataset_syn4_mean5.npy", True),
-    "syn5": (generate_invase, "syn5", "../data/synthetic/invase/dataset_syn5.npy", True),
-    "syn6": (generate_invase, "syn6", "../data/synthetic/invase/dataset_syn6.npy", True),
-    "total": (generate_invase, "total", "../data/synthetic/qtip/dataset_total.npy", True),
+    "syn4": (
+        generate_invase,
+        "syn4",
+        "../data/synthetic/invase/dataset_syn4.npy",
+        True,
+    ),
+    "syn4_mean5": (
+        generate_invase,
+        "syn4",
+        "../data/synthetic/invase/dataset_syn4_mean5.npy",
+        True,
+    ),
+    "syn5": (
+        generate_invase,
+        "syn5",
+        "../data/synthetic/invase/dataset_syn5.npy",
+        True,
+    ),
+    "syn6": (
+        generate_invase,
+        "syn6",
+        "../data/synthetic/invase/dataset_syn6.npy",
+        True,
+    ),
+    "total": (
+        generate_invase,
+        "total",
+        "../data/synthetic/qtip/dataset_total.npy",
+        True,
+    ),
 }
+
 
 def get_args():
     ###############
     # GET ARGS
 
-    parser=argparse.ArgumentParser()
-    parser.add_argument("--dataset", default="xor", choices=["xor", "orange_skin", "nonlinear_additive", "syn4", "syn5", "syn6", "credit", "adult_short", "intrusion"])
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--dataset",
+        default="xor",
+        choices=[
+            "xor",
+            "orange_skin",
+            "nonlinear_additive",
+            "syn4",
+            "syn5",
+            "syn6",
+            "credit",
+            "adult_short",
+            "intrusion",
+        ],
+    )
     parser.add_argument("--load_dataset", default=1, type=int)
-    parser.add_argument("--mode", default="train") # test, train
-    parser.add_argument("--testtype", default="local") #global, local
-    parser.add_argument("--prune", default=1, type=int) #tests the subset of features
+    parser.add_argument("--mode", default="train")  # test, train
+    parser.add_argument("--testtype", default="local")  # global, local
+    parser.add_argument("--prune", default=1, type=int)  # tests the subset of features
     parser.add_argument("--ktop", default=5, type=int)
-    parser.add_argument("--met", default=4, type=int) #0-bif,  1-shap, 2-invase 3-l2x 4-lime
-    parser.add_argument("--train_epochs", default=50, type=int) #500
+    parser.add_argument(
+        "--met", default=4, type=int
+    )  # 0-bif,  1-shap, 2-invase 3-l2x 4-lime
+    parser.add_argument("--train_epochs", default=50, type=int)  # 500
     parser.add_argument("--method", default="nn")
     parser.add_argument("--which_net", default="FC")
-    args=parser.parse_args()
+    args = parser.parse_args()
     rnd_num = 0
     rn.seed(rnd_num)
     print(args)
     return args
 
+
 def get_data(args, synthetic):
-#######################
+    #######################
     # GET DATA
-
-
 
     def save_dataset(path, dataset):
         if not os.path.isdir(os.path.split(path)[0]):
             os.makedirs(os.path.split(path)[0])
         np.save(path, dataset)
+
     real_datasets = ["adult_short", "intrusion", "credit"]
     # for synthetic we just return the total data (train and test) and divide later
     # for real ones we have fixed train and test, so we distinguish Xtst (real) and X_test (synth), etc.
-    if args.load_dataset and (os.path.isfile(f"'../data/synthetic/{args.dataset}/dataset_{args.dataset}.npy") or args.dataset in real_datasets):
+    if args.load_dataset and (
+        os.path.isfile(f"'../data/synthetic/{args.dataset}/dataset_{args.dataset}.npy")
+        or args.dataset in real_datasets
+    ):
         if args.dataset in synthetic:
             x_tot, y_tot, datatypes = synthetic_data_loader(args.dataset)
-        else: # not synthetic
+        else:  # not synthetic
             if args.dataset == "credit":
                 X_train, y_train, X_test, y_test = load_credit()
                 x_tot = np.concatenate([X_train, X_test])
@@ -99,10 +171,10 @@ def get_data(args, synthetic):
                 x_tot = np.concatenate([X_train, X_test])
                 y_tot = np.concatenate([y_train, y_test])
             elif args.dataset == "adult":
-                filename = 'adult.p'
-                with open(filename, 'rb') as f:
+                filename = "adult.p"
+                with open(filename, "rb") as f:
                     u = pickle._Unpickler(f)
-                    u.encoding = 'latin1'
+                    u.encoding = "latin1"
                     data = u.load()
                     y_tot, x_tot = data
             elif args.dataset == "adult_short":
@@ -113,23 +185,20 @@ def get_data(args, synthetic):
         generator, datatype, path, save_datatypes = SYNTHETIC_GENERATORS[args.dataset]
         x_tot, y_tot, datatypes = generator(10000, datatype)
         y_tot = np.argmax(y_tot, axis=1)
-        dataset_tosave = {'x': x_tot, 'y': y_tot}
+        dataset_tosave = {"x": x_tot, "y": y_tot}
         if save_datatypes:
-            dataset_tosave['datatypes'] = datatypes
+            dataset_tosave["datatypes"] = datatypes
         save_dataset(path, dataset_tosave)
 
     ####################################
     # define essential quantities
-
 
     N_tot, d = x_tot.shape
     training_data_por = 0.8
     N = int(training_data_por * N_tot)
     N_test = N_tot - N
 
-
-
-    file_write=True
+    file_write = True
 
     # at every repeat, we reshuffle data
     rand_perm_nums = np.random.permutation(N_tot)
@@ -141,42 +210,63 @@ def get_data(args, synthetic):
     ytst = y_tot[rand_perm_nums[N:]]
     if "syn" in args.dataset:
         datatypes_tr = datatypes[rand_perm_nums[0:N]]
-        datatypes_tst=datatypes[rand_perm_nums[N:]]
+        datatypes_tst = datatypes[rand_perm_nums[N:]]
         datatypes_tst_num_relevantfeatures = np.sum(datatypes_tst, axis=1)
     else:
-        datatypes_tr, datatypes_tst, datatypes_tst_num_relevantfeatures = None, None, None
+        datatypes_tr, datatypes_tst, datatypes_tst_num_relevantfeatures = (
+            None,
+            None,
+            None,
+        )
 
-    if args.dataset=="adult_short" or args.dataset=="credit" or args.dataset=="intrusion":
-        Xtst=X_test
-        X=X_train
-        ytst=y_test
+    if (
+        args.dataset == "adult_short"
+        or args.dataset == "credit"
+        or args.dataset == "intrusion"
+    ):
+        Xtst = X_test
+        X = X_train
+        ytst = y_test
         y = y_train
 
-    return X, Xtst, y, ytst, x_tot, y_tot, datatypes_tr, datatypes_tst, datatypes_tst_num_relevantfeatures
+    return (
+        X,
+        Xtst,
+        y,
+        ytst,
+        x_tot,
+        y_tot,
+        datatypes_tr,
+        datatypes_tst,
+        datatypes_tst_num_relevantfeatures,
+    )
 
 
 def get_net(x_tot, args):
-    if args.dataset=="intrusion":
+    if args.dataset == "intrusion":
         output_num = 4
     else:
         output_num = 2
     sample_num, input_num = x_tot.shape
     if args.method == "nn":
-        if args.which_net == 'FC_net':
+        if args.which_net == "FC_net":
             hidden_dim = 400
-            which_norm = 'weight_norm'
+            which_norm = "weight_norm"
             model = FC_net(input_num, output_num, hidden_dim, which_norm)
         else:
             model = FC(input_num, output_num)
         criterion = nn.CrossEntropyLoss()
         # optimizer = optim.SGD(net.parameters(), lr=0.001, momentum=0.9)
-        optimizer = optim.SGD(model.parameters(), lr=0.001, momentum=0.9, weight_decay=5e-4)
+        optimizer = optim.SGD(
+            model.parameters(), lr=0.001, momentum=0.9, weight_decay=5e-4
+        )
 
     return model, criterion, optimizer
 
+
 def train(args, model, optimizer, criterion, X, Xtst, y, ytst):
     num_repeat = 1
-    iter_sigmas = np.array([0.])
+    iter_sigmas = np.array([0.0])
     if args.method == "nn":
         LR_model0 = {}
     for k in range(iter_sigmas.shape[0]):
@@ -194,17 +284,25 @@ def train(args, model, optimizer, criterion, X, Xtst, y, ytst):
                 # TEST per epoch
                 y_pred = model(torch.Tensor(Xtst))
                 y_pred = torch.argmax(y_pred, dim=1)
-                accuracy = (np.sum(np.round(y_pred.detach().cpu().numpy().flatten()) == ytst) / len(ytst))
+                accuracy = np.sum(
+                    np.round(y_pred.detach().cpu().numpy().flatten()) == ytst
+                ) / len(ytst)
                 print("test accuracy: ", accuracy)
 
             LR_model0[repeat_idx] = model.state_dict()
 
     if not os.path.isdir("checkpoints"):
         os.mkdir("checkpoints")
-    saved_model_path = 'checkpoints/%s_%s_LR_model0_epochs_%d_acc_%.2f' % (args.dataset, args.method, args.train_epochs, accuracy)
+    saved_model_path = "checkpoints/%s_%s_LR_model0_epochs_%d_acc_%.2f" % (
+        args.dataset,
+        args.method,
+        args.train_epochs,
+        accuracy,
+    )
     np.save(saved_model_path, LR_model0)
     print("Model saved")
     return saved_model_path
+
 
 def test(args, model, Xtst, ytst, datatypes_tst):
     dataset = args.dataset
@@ -229,7 +327,7 @@ def test(args, model, Xtst, ytst, datatypes_tst):
 
         if 1:
             if args.testtype == "global":  # global test
-                global_json_path = 'rankings/global_ranks'
+                global_json_path = "rankings/global_ranks"
                 print(f"The ranks from the JSON file in {global_json_path}")
                 with open(global_json_path) as f:
                     data = json.load(f)
@@ -267,7 +365,7 @@ def test(args, model, Xtst, ytst, datatypes_tst):
                 elif met == 4:
                     dir_ranks = "comparison_methods/LIME/ranks"
 
-                if (met == 2 or met == 3):
+                if met == 2 or met == 3:
                     file = f"instance_featureranks_test_{met_names[met]}_{dataset}_k_{k}.npy"
                 if met == 4:
                     file = f"{dataset}_local_ranks.npy"
@@ -276,18 +374,24 @@ def test(args, model, Xtst, ytst, datatypes_tst):
 
                 features_rank = np.load(os.path.join("../../", dir_ranks, file))
                 # features_rank = np.flip(features_rank) if met ==4 else features_rank
-                unimportant_features_instance = features_rank[:, k:]  # works for constant k real world datasets
+                unimportant_features_instance = features_rank[
+                    :, k:
+                ]  # works for constant k real world datasets
                 if "syn" in dataset:
                     important_features_instance_onehot = np.zeros_like(features_rank)
                     for i in range(len(features_rank)):
-                        imp_feat = features_rank[i, :k + 1]
+                        imp_feat = features_rank[i, : k + 1]
                         important_features_instance_onehot[i, imp_feat] = 1
 
                 # pruning local
-                print(f"unimportant features shape: {unimportant_features_instance.shape}")
+                print(
+                    f"unimportant features shape: {unimportant_features_instance.shape}"
+                )
                 print("pruning local")
                 for i, data in enumerate(test):
-                    test[i, unimportant_features_instance[i]] = Xtst_means[unimportant_features_instance[i]]
+                    test[i, unimportant_features_instance[i]] = Xtst_means[
+                        unimportant_features_instance[i]
+                    ]
 
             ###########################
             # pruning (both local and global)
@@ -300,41 +404,54 @@ def test(args, model, Xtst, ytst, datatypes_tst):
             # loading the trained model on a dataset (credit, adult, intrusion, etc.)
             for file in os.listdir("checkpoints"):
                 if dataset in file:
-                    checkpoint_model = np.load(os.path.join("checkpoints", file), allow_pickle=True)
+                    checkpoint_model = np.load(
+                        os.path.join("checkpoints", file), allow_pickle=True
+                    )
                     print("Loaded original checkpoint: ", file)
             model.load_state_dict(checkpoint_model[()][0], strict=False)
             # testing the subset of features on a trained model
             y_pred = model(torch.Tensor(test))
             y_pred = torch.argmax(y_pred, dim=1)
-            accuracy = (np.sum(np.round(y_pred.detach().cpu().numpy().flatten()) == ytst) / len(ytst))
+            accuracy = np.sum(
+                np.round(y_pred.detach().cpu().numpy().flatten()) == ytst
+            ) / len(ytst)
             print("test accuracy: ", accuracy)
 
             #######################
             # for synthetic we compute mcc
 
             if "syn" in dataset:
-                mcc = matthews_corrcoef(important_features_instance_onehot.flatten(), datatypes_tst.flatten())
+                mcc = matthews_corrcoef(
+                    important_features_instance_onehot.flatten(),
+                    datatypes_tst.flatten(),
+                )
                 print("MCC: ", mcc)
 
 
-if  __name__ =='__main__':
-
+if __name__ == "__main__":
     args = get_args()
-    X, Xtst, y, ytst, x_tot, y_tot, datatypes_tr, datatypes_tst, datatypes_tst_num_relevantfeatures =get_data(args, list(SYNTHETIC_GENERATORS))
+    (
+        X,
+        Xtst,
+        y,
+        ytst,
+        x_tot,
+        y_tot,
+        datatypes_tr,
+        datatypes_tst,
+        datatypes_tst_num_relevantfeatures,
+    ) = get_data(args, list(SYNTHETIC_GENERATORS))
     model, criterion, optimizer = get_net(x_tot, args)
-
-
-
 
     #################
     # TRAIN
 
-    if args.mode=='train':
+    if args.mode == "train":
         train(args, model, optimizer, criterion, X, Xtst, y, ytst)
     ###########################################
     # TEST FOR SYNTHETIC DATASETS (GLOBAL AND LOCAL) (TABLE 1)
     elif args.mode == "test":
-       test(args, model, Xtst, ytst, datatypes_tst)
+        test(args, model, Xtst, ytst, datatypes_tst)
 
     # elif mode=='test':
     #
