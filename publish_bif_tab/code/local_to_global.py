@@ -1,20 +1,26 @@
 import numpy as np
 
-path_lime = "../../comparison_methods/LIME/ranks/orange_skin_local_ranks.npy"
-ran = np.load(path_lime)
-ran = np.array(ran)
-print(ran)
-print(ran[0])
 
-ll = np.argsort(ran)
-print(ll)
-print("num points:", len(ll))
+def main():
+    path_lime = "../../comparison_methods/LIME/ranks/orange_skin_local_ranks.npy"
+    ran = np.load(path_lime)
+    ran = np.array(ran)
+    print(ran)
+    print(ran[0])
 
-#sum argsort and those will be the points
+    ll = np.argsort(ran)
+    print(ll)
+    print("num points:", len(ll))
 
-points = np.sum(ll, axis=0)
+    #sum argsort and those will be the points
 
-allpoints_argsort = np.argsort(points)
-str_allpoints  = ",".join([str(a) for a in allpoints_argsort])
-print(str_allpoints)
+    points = np.sum(ll, axis=0)
+
+    allpoints_argsort = np.argsort(points)
+    str_allpoints  = ",".join([str(a) for a in allpoints_argsort])
+    print(str_allpoints)
+
+
+if __name__ == "__main__":
+    main()
 

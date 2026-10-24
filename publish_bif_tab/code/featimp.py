@@ -62,40 +62,17 @@ import argparse
 from pathlib import Path
 import sys
 import os
-import socket
-import sys
-import sys
-from datetime import datetime
-from pathlib import Path
+from datetime import datetime, timezone
 sys.path.append(str(Path(sys.path[0]).resolve().parent / "data"))
 from tab_dataloader import load_adult, load_credit, load_adult_short, load_intrusion
 from synthetic_data_loader import synthetic_data_loader
 from evaluation_metrics import compute_median_rank, binary_classification_metrics
 from models.nn_3hidden import FC
+from models.switch_MLP import Model_switchlearning
+from models.switch_MLP import Modelnn
 
 from train_network import get_data
 
-
-########################################
-# PATH
-
-cwd = os.getcwd()
-cwd_parent = Path(__file__).parent.parent
-if socket.gethostname()=='worona.local':
-    pathmain = cwd
-    #path_code = os.path.join(pathmain, "code")
-    path_code = os.path.join(pathmain)
-elif 'g0' in socket.gethostname() or 'p0' in socket.gethostname():
-    sys.path.append(os.path.join(cwd_parent, "data"))
-    pathmain=cwd
-    #path_code = os.path.join(pathmain, "code")
-    path_code = os.path.join(pathmain)
-else:
-    pathmain = cwd_parent
-    path_code = cwd
-
-os.makedirs("checkpoints", exist_ok=True)
-os.makedirs("checkpoints_bif", exist_ok=True)
 
 ##################################################3
 # ARGUMENTS
@@ -128,17 +105,6 @@ def get_args():
     args = parser.parse_args()
     return args
 
-
-
-
-
-#######################
-# model local or global
-
-from models.switch_MLP import Model_switchlearning
-from models.switch_MLP import Modelnn
-# settings
-torch.set_printoptions(precision=4, sci_mode=False)
 
 #######################
 # LOSS
@@ -349,12 +315,12 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
             print('estimated posterior mean of Switch is', posterior_mean_switch)
             mean_of_means += posterior_mean_switch
             # the whole model, switches and network
-            switch_model_path = os.path.join(path_code,f"checkpoints_bif/switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}.pt")
+            switch_model_path = os.path.join("checkpoints_bif", f"switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}.pt")
             torch.save(model.state_dict(),switch_model_path)
 
         else:  # if switch_nn is true testing a single instance
             # the whole model, called switches_path, network to ge switches, too since its necessary for local setting
-            switches_path = os.path.join(path_code,f"checkpoints_bif/switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}_samp_{args.num_Dir_samples}.pt")
+            switches_path = os.path.join("checkpoints_bif", f"switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}_samp_{args.num_Dir_samples}.pt")
             torch.save(model.state_dict(),switches_path)
 
     return switches_path
@@ -372,7 +338,7 @@ def test_get_switches(dataset, switch_nn, training_local, output_num, X_test, y_
     print(f"dataset: {dataset}")
     _, num_feat = X_test.shape
     if switch_model_path is None:
-        path=os.path.join(path_code,f"checkpoints_bif/switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}_samp_{args.num_Dir_samples}.pt")
+        path=os.path.join("checkpoints_bif", f"switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}_samp_{args.num_Dir_samples}.pt")
     else:
         path=switch_model_path
     i = 0  # choose a sample
@@ -390,7 +356,7 @@ def test_get_switches(dataset, switch_nn, training_local, output_num, X_test, y_
     model.load_state_dict(torch.load(path), strict=False)
     print(f"\nModel with importance network loaded from {path}")
     ts = os.path.getmtime(path)
-    print(datetime.utcfromtimestamp(ts).strftime('%Y-%m-%d %H:%M:%S'))
+    print(datetime.fromtimestamp(ts, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S'))
 
     # ground truth relevant features (used for synthtic data only)
     # relevant_features - indices
@@ -420,7 +386,6 @@ def test_get_switches(dataset, switch_nn, training_local, output_num, X_test, y_
 
 def test_pruned(S, inputs_test_samp, ktop, model_g, X_test, y_test, args):
 
-    global X_test_means
     X_test_means = np.mean(X_test, 0)
     print(X_test_means)
 
@@ -507,9 +472,12 @@ def test_pruned_syn(S, args, X_test, ytst, datatypes_tst, datatypes_test_samp_ar
 #######################################################
 # MAIN
 
-def main():
+def main(args, output_num):
 
-
+    torch.set_printoptions(precision=4, sci_mode=False)
+    os.makedirs("checkpoints", exist_ok=True)
+    os.makedirs("checkpoints_bif", exist_ok=True)
+    os.makedirs("rankings/global", exist_ok=True)
 
     ###########################################33
     # LOAD DATA
@@ -533,7 +501,7 @@ def main():
     #####################################
     # load pretrained model g for the switch model
     for i in os.listdir("checkpoints"):
-        file = os.path.join(path_code, "checkpoints", i)
+        file = os.path.join("checkpoints", i)
         if args.dataset in file and args.method in file:
             loaded_model = np.load(file, allow_pickle=True)
             model_g = file # assigning here this args.dataset checkpoint bc for loop is going through all the checkpoints incl other datasets
@@ -542,6 +510,7 @@ def main():
         os.mkdir("weights")
 
     # train mode
+    switch_path = None
     if args.train:
         switch_path = train_switches(args, loaded_model, X, X_test, y, ytst, datatypes_tr, datatypes_tst)
 
@@ -572,7 +541,7 @@ def main():
                 # testing the local switches
             synthetic = ["xor", "xor_mean5", "orange_skin", "orange_skin_mean5", "nonlinear_additive", "alternating", "syn4", "syn4_mean5", "syn5", "syn6"]
             if (args.dataset in synthetic):
-                accuracy = test_pruned_syn(S, args, X_test, ytst, datatypes_tst, datatypes_test_samp_arg)
+                accuracy = test_pruned_syn(S, args, X_test, ytst, datatypes_tst, datatypes_test_samp_arg, synthetic)
             else:
                 accuracy = test_pruned(S, inputs_test_samp, args.ktop_real, model_g, X_test, ytst, args)
 
@@ -614,21 +583,16 @@ if __name__ == '__main__':
     print(args)
 
     if "syn" in args.dataset and not args.switch_nn:
-        print("\n\n Please use local setting to test alternating datasets")
-        exit()
+        sys.exit("Please use local setting to test alternating datasets")
 
-    global output_num
-    if args.dataset == "intrusion":
-        output_num = 4
-    else:
-        output_num = 2
+    output_num = 4 if args.dataset == "intrusion" else 2
 
     runs = args.runs_num
 
     tprs, fdrs, Ss = [], [], []
     for i in range(runs):
         print(f"\n\nRun: {i}\n")
-        vals = main()
+        vals = main(args, output_num)
 
         if vals is None:
             print("no local values returned")

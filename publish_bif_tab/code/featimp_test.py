@@ -15,7 +15,7 @@
 # import matplotlib.pyplot as plt
 # import pickle
 # import autodp
-from autodp import privacy_calibrator
+# from autodp import privacy_calibrator
 #from models.nn_3hidden import FC, FC_net
 # from itertools import combinations, chain
 # import argparse
@@ -62,36 +62,12 @@ import argparse
 from pathlib import Path
 import sys
 import os
-import socket
-import sys
-import sys
-from pathlib import Path
 sys.path.append(str(Path(sys.path[0]).resolve().parent / "data"))
 from tab_dataloader import load_adult, load_credit, load_adult_short, load_intrusion
 from synthetic_data_loader import synthetic_data_loader
 from evaluation_metrics import compute_median_rank, binary_classification_metrics
 from models.nn_3hidden import FC
 
-
-########################################
-# PATH
-
-cwd = os.getcwd()
-cwd_parent = Path(__file__).parent.parent
-if socket.gethostname()=='worona.local':
-    pathmain = cwd
-    path_code = os.path.join(pathmain, "code")
-elif 'g0' in socket.gethostname() or 'p0' in socket.gethostname():
-    sys.path.append(os.path.join(cwd_parent, "data"))
-    pathmain=cwd
-    path_code = os.path.join(pathmain, "code")
-    #path_code = os.path.join(pathmain)
-else:
-    pathmain = cwd_parent
-    path_code = cwd
-
-os.makedirs("checkpoints", exist_ok=True)
-os.makedirs("checkpoints_bif", exist_ok=True)
 
 ##################################################3
 # ARGUMENTS
@@ -122,15 +98,7 @@ def get_args():
     # parse
     args = parser.parse_args()
     return args
-args = get_args()
-print(args)
-global output_num
-if args.dataset == "intrusion":
-    output_num = 4
-else:
-    output_num = 2
-# settings
-torch.set_printoptions(precision=4, sci_mode=False)
+
 
 #######################
 # LOSS
@@ -258,7 +226,6 @@ def main():
         datatypes = None
     X_test = x_tot[N:, :]
     y_test = y_tot[N:]
-    global X_test_means
     X_test_means = np.mean(X_test, 0)
     print(X_test_means)
     if dataset == "alternating" or "syn" in dataset:
@@ -338,7 +305,7 @@ def main():
                 optimizer = optim.Adam(model.parameters(), lr=args.lr)
                 #optimizer = optim.Adadelta(model.parameters(), lr=args.lr, rho=0.9, eps=1e-06, weight_decay=0)
                 how_many_epochs = args.epochs
-                how_many_iter = np.int(how_many_samps/mini_batch_size)
+                how_many_iter = int(how_many_samps/mini_batch_size)
                 training_loss_per_epoch = np.zeros(how_many_epochs)
                 annealing_steps = float(8000.*how_many_epochs)
                 beta_func = lambda s: min(s, annealing_steps) / annealing_steps
@@ -678,6 +645,15 @@ def main():
 
 
 if __name__ == '__main__':
+    # functions above read args, output_num and path_code as module globals
+    args = get_args()
+    print(args)
+    output_num = 4 if args.dataset == "intrusion" else 2
+    path_code = os.getcwd()
+    torch.set_printoptions(precision=4, sci_mode=False)
+    os.makedirs("checkpoints", exist_ok=True)
+    os.makedirs("checkpoints_bif", exist_ok=True)
+
     runs = args.runs_num
 
     tprs, fdrs, Ss = [], [], []

@@ -9,12 +9,10 @@ from models.switch_MLP import Modelnn #global
 import argparse
 import os
 import numpy as np
-import socket
 import sys
-from pathlib import Path
 import torch
 import yaml
-from datetime import datetime
+from datetime import datetime, timezone
 ########################3
 # ARGS
 
@@ -51,7 +49,7 @@ def get_args():
     # training a mdel
     parser.add_argument("--mode", default="train") # test, train
     parser.add_argument("--testtype", default="local") #global, local
-    parser.add_argument("--prune", default=True) #tests the subset of features
+    parser.add_argument("--prune", default=1, type=int) #tests the subset of features
     parser.add_argument("--ktop", default=5, type=int)
     parser.add_argument("--met", default=4, type=int) #0-bif,  1-shap, 2-invase 3-l2x 4-lime
     parser.add_argument("--train_epochs", default=500, type=int) #500
@@ -60,7 +58,8 @@ def get_args():
     args = parser.parse_args()
 
     if args.load_params:
-        opt = yaml.load(open("utils/params.yml"), Loader=yaml.FullLoader)
+        with open("utils/params.yml") as f:
+            opt = yaml.safe_load(f)
         for key, params in opt.items():
             if key==args.dataset:
                 for key, value in params.items():
@@ -69,39 +68,7 @@ def get_args():
 
     return args
 
-########################################
-# PATH
-
-cwd = os.getcwd()
-cwd_parent = Path(__file__).parent.parent
-if socket.gethostname()=='worona.local':
-    pathmain = cwd
-    path_code = os.path.join(pathmain, "code")
-elif 'g0' in socket.gethostname() or 'p0' in socket.gethostname():
-    sys.path.append(os.path.join(cwd_parent, "data"))
-    pathmain=cwd
-    path_code = os.path.join(pathmain, "code")
-    #path_code = os.path.join(pathmain)
-else:
-    pathmain = cwd_parent
-    path_code = cwd
-
-os.makedirs("checkpoints", exist_ok=True)
-os.makedirs("checkpoints_bif", exist_ok=True)
-
-#######################################
-# DATA
-
 synthetic = ["xor", "subtract", "xor_mean5", "orange_skin", "orange_skin_mean5", "nonlinear_additive", "alternating", "syn4", "syn4_mean5", "syn5", "syn6"]
-
-args = get_args()
-X, Xtst, y, ytst, x_tot, y_tot, datatypes_tr, datatypes_tst, datatypes_tst_num_relevantfeatures = get_data(args, synthetic)
-
-#####################################
-# TRAINING MODEL with data from scratch. this model is used to infer the feature importance weights
-
-model, criterion, optimizer = get_net(x_tot, args)
-num_epochs = args.train_epochs
 
 checkpoints = {
     "subtract": "checkpoints/subtract_nn_LR_model0_epochs_500_acc_0.99.npy",
@@ -117,53 +84,65 @@ checkpoints = {
 
 }
 
-if not args.train_model and args.dataset not in checkpoints:
-    print(f"No checkpoint for {args.dataset}. Please add path to checkpoints or select args.train_model")
-    exit()
 
-if args.train_model and args.mode == 'train':
-    saved_model_path = train_network(args, model, optimizer,criterion, X, Xtst, y, ytst) + ".npy"
-else:
-    saved_model_path = checkpoints[args.dataset]
-##############
-# TEST FOR SYNTHETIC DATASETS (GLOBAL AND LOCAL) (TABLE 1)
+def write_to_csv(args, accuracy, date):
+    os.makedirs("results", exist_ok=True)
+    filename = f"results/grad_results_{args.dataset}.csv"
+    with open(filename, "a+") as file:
+        file.write(
+            f"{args.point_estimate}, {args.switch_nn}, {args.kl_term}, {args.alpha}, {args.batch}, {args.epochs}, {args.lr}, {args.num_Dir_samples},-,-,{accuracy},-,{date}\n")
 
 
-if "syn" in args.dataset and not args.switch_nn:
-    print("\n\n Please use local setting to test alternating datasets")
-    exit()
+def main():
+    torch.set_printoptions(precision=4, sci_mode=False)
+    os.makedirs("checkpoints", exist_ok=True)
+    os.makedirs("checkpoints_bif", exist_ok=True)
+    os.makedirs("rankings/global", exist_ok=True)
 
-#####################################
-# TRAIN SWITCHES (BOTH LOCAL AND GLOBAL)
+    #######################################
+    # DATA
 
-# load pretrained model g for the switch model
-loaded_model = np.load(saved_model_path, allow_pickle=True)
-print("Loaded: ", saved_model_path)
-# if 1:
-#     for i in os.listdir("checkpoints"):
-#         file = os.path.join(path_code, "checkpoints", i)
-#         if args.dataset in file and args.method in file:
-#             loaded_model = np.load(file, allow_pickle=True)
-#             model_g = file
-#             print("Loaded: ", file)
-#     if not os.path.isdir("weights"):
-#         os.mkdir("weights")
+    args = get_args()
+    X, Xtst, y, ytst, x_tot, y_tot, datatypes_tr, datatypes_tst, datatypes_tst_num_relevantfeatures = get_data(args, synthetic)
 
-if args.train_switches:
-    switch_path = train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes_tst)
+    #####################################
+    # TRAINING MODEL with data from scratch. this model is used to infer the feature importance weights
 
-####################################3
-# TEST SWITCHES (BOTH LOCAL AND GLOBAL)
+    model, criterion, optimizer = get_net(x_tot, args)
 
-if args.test_switches:
+    if not args.train_model and args.dataset not in checkpoints:
+        sys.exit(f"No checkpoint for {args.dataset}. Please add path to checkpoints or select args.train_model")
+
+    if args.train_model and args.mode == 'train':
+        saved_model_path = train_network(args, model, optimizer,criterion, X, Xtst, y, ytst) + ".npy"
+    else:
+        saved_model_path = checkpoints[args.dataset]
+    ##############
+    # TEST FOR SYNTHETIC DATASETS (GLOBAL AND LOCAL) (TABLE 1)
+
+    if "syn" in args.dataset and not args.switch_nn:
+        sys.exit("Please use local setting to test alternating datasets")
+
+    #####################################
+    # TRAIN SWITCHES (BOTH LOCAL AND GLOBAL)
+
+    # load pretrained model g for the switch model
+    loaded_model = np.load(saved_model_path, allow_pickle=True)
+    print("Loaded: ", saved_model_path)
+
+    switch_path = None
+    if args.train_switches:
+        switch_path = train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes_tst)
+
+    ####################################3
+    # TEST SWITCHES (BOTH LOCAL AND GLOBAL)
+
+    if not args.test_switches:
+        return
 
     print("\nTesting:\n")
 
-    global output_num
-    if args.dataset == "intrusion":
-        output_num = 4
-    else:
-        output_num = 2
+    output_num = 4 if args.dataset == "intrusion" else 2
 
     # get switches
     if args.switch_nn:  # getting lcaol switches from the importance net
@@ -177,16 +156,11 @@ if args.test_switches:
         else:
             global_switch_path = switch_path
         ts = os.path.getmtime(global_switch_path)
-        print("switches from: ", global_switch_path,"\n", datetime.utcfromtimestamp(ts).strftime('%Y-%m-%d %H:%M:%S'))
+        print("switches from: ", global_switch_path,"\n", datetime.fromtimestamp(ts, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S'))
         S = torch.load(global_switch_path)
         print(f"Switch global loaded: {S}")
-        #S = S.unsqueeze(0).repeat(X_test.shape[0],1)
         inputs_test_samp = torch.Tensor(Xtst)
         datatypes_test_samp_arg = None
-
-
-        # testing the local switches
-
 
     if (args.dataset in synthetic):
         # mcc how many important features have been detected (true positive features)
@@ -197,20 +171,13 @@ if args.test_switches:
 
     print("Tested on the subset of features chosen for each instance")
 
-
-    #return [accuracy]
-
     datetime_uni = datetime.now()
     date = datetime_uni.strftime("%d/%m/%y")
     date_time = datetime_uni.strftime('%Y-%m-%d %H:%M:%S')
     print(date_time)
-    def write_to_csv(args, accuracy, date):
-        # file write
-        os.makedirs("results", exist_ok=1)
-        filename = f"results/grad_results_{args.dataset}.csv"
-        file = open(filename, "a+")
-        file.write(
-            f"{args.point_estimate}, {args.switch_nn}, {args.kl_term}, {args.alpha}, {args.batch}, {args.epochs}, {args.lr}, {args.num_Dir_samples},-,-,{accuracy},-,{date}\n")
-        file.close()
 
     write_to_csv(args, accuracy, date)
+
+
+if __name__ == "__main__":
+    main()

@@ -15,7 +15,6 @@ from sklearn.metrics import roc_curve,auc
 from sklearn import preprocessing
 import matplotlib.pyplot as plt
 import pickle
-import autodp
 #from autodp import privacy_calibrator
 from models.nn_3hidden import FC, FC_net
 from itertools import combinations, chain
@@ -25,10 +24,8 @@ import torch.nn as nn
 import torch.optim as optim
 import torch
 mvnrnd = rn.multivariate_normal
-import sys
 from pathlib import Path
 sys.path.append(str(Path(sys.path[0]).resolve().parent / "data"))
-import sys
 from tab_dataloader import load_adult, load_credit, load_adult_short
 from tab_dataloader import load_intrusion, load_covtype
 from make_synthetic_datasets import generate_data
@@ -36,6 +33,24 @@ from make_synthetic_datasets import generate_invase
 from synthetic_data_loader import synthetic_data_loader
 from numpy import genfromtxt
 import json
+
+# dataset name -> (generator, generator datatype, save path, whether datatypes are saved)
+SYNTHETIC_GENERATORS = {
+    "xor": (generate_data, "XOR", "../data/synthetic/XOR/dataset_XOR.npy", False),
+    "subtract": (generate_data, "subtract", "../data/synthetic/subtract/dataset_subtract.npy", False),
+    "xor_mean5": (generate_data, "XOR_mean5", "../data/synthetic/XOR/dataset_XOR_mean5.npy", False),
+    "orange_skin": (generate_data, "orange_skin", "../data/synthetic/orange_skin/dataset_orange_skin.npy", False),
+    "orange_skin_mean5": (generate_data, "orange_skin_mean5", "../data/synthetic/orange_skin/dataset_orange_skin_mean5.npy", False),
+    "nonlinear_additive": (generate_data, "nonlinear_additive", "../data/synthetic/nonlinear_additive/dataset_nonlinear_additive.npy", False),
+    # the instance depends on 5 features
+    "alternating": (generate_data, "alternating", "../data/synthetic/alternating/dataset_alternating.npy", True),
+    # the instant depends only on 1 feature, all other features for all the instances in the dataset are either 1 or 0
+    "syn4": (generate_invase, "syn4", "../data/synthetic/invase/dataset_syn4.npy", True),
+    "syn4_mean5": (generate_invase, "syn4", "../data/synthetic/invase/dataset_syn4_mean5.npy", True),
+    "syn5": (generate_invase, "syn5", "../data/synthetic/invase/dataset_syn5.npy", True),
+    "syn6": (generate_invase, "syn6", "../data/synthetic/invase/dataset_syn6.npy", True),
+    "total": (generate_invase, "total", "../data/synthetic/qtip/dataset_total.npy", True),
+}
 
 def get_args():
     ###############
@@ -46,7 +61,7 @@ def get_args():
     parser.add_argument("--load_dataset", default=1, type=int)
     parser.add_argument("--mode", default="train") # test, train
     parser.add_argument("--testtype", default="local") #global, local
-    parser.add_argument("--prune", default=True) #tests the subset of features
+    parser.add_argument("--prune", default=1, type=int) #tests the subset of features
     parser.add_argument("--ktop", default=5, type=int)
     parser.add_argument("--met", default=4, type=int) #0-bif,  1-shap, 2-invase 3-l2x 4-lime
     parser.add_argument("--train_epochs", default=50, type=int) #500
@@ -95,69 +110,13 @@ def get_data(args, synthetic):
                 x_tot = np.concatenate([X_train, X_test])
                 y_tot = np.concatenate([y_train, y_test])
     else:
-        if args.dataset=="xor":
-            x_tot, y_tot, datatypes = generate_data(10000, 'XOR')
-            y_tot = np.argmax(y_tot, axis=1)
-            dataset_XOR={'x': x_tot, 'y':y_tot}
-            save_dataset('../data/synthetic/XOR/dataset_XOR.npy', dataset_XOR)
-        elif args.dataset=="subtract":
-            x_tot, y_tot, datatypes = generate_data(10000, 'subtract')
-            y_tot = np.argmax(y_tot, axis=1)
-            dataset_subtract={'x': x_tot, 'y':y_tot}
-            os.makedirs('../data/synthetic/subtract/', exist_ok=True)
-            save_dataset('../data/synthetic/subtract/dataset_subtract.npy', dataset_subtract)
-        elif args.dataset == "xor_mean5":
-            x_tot, y_tot, datatypes = generate_data(10000, 'XOR_mean5')
-            y_tot = np.argmax(y_tot, axis=1)
-            dataset_XOR = {'x': x_tot, 'y': y_tot}
-            save_dataset('../data/synthetic/XOR/dataset_XOR_mean5.npy', dataset_XOR)
-        elif args.dataset == "orange_skin":
-            x_tot, y_tot, datatypes = generate_data(10000, 'orange_skin')
-            y_tot = np.argmax(y_tot, axis=1)
-            dataset_tosave = {'x': x_tot, 'y': y_tot}
-            save_dataset('../data/synthetic/orange_skin/dataset_orange_skin.npy', dataset_tosave)
-        elif args.dataset == "orange_skin_mean5":
-            x_tot, y_tot, datatypes = generate_data(10000, 'orange_skin_mean5')
-            y_tot = np.argmax(y_tot, axis=1)
-            dataset_tosave = {'x': x_tot, 'y': y_tot}
-            save_dataset('../data/synthetic/orange_skin/dataset_orange_skin_mean5.npy', dataset_tosave)
-        elif args.dataset == "nonlinear_additive":
-            x_tot, y_tot, datatypes = generate_data(10000, 'nonlinear_additive')
-            y_tot = np.argmax(y_tot, axis=1)
-            dataset_tosave = {'x': x_tot, 'y': y_tot}
-            save_dataset('../data/synthetic/nonlinear_additive/dataset_nonlinear_additive.npy', dataset_tosave)
-        #the instance depends on 5 features
-        elif args.dataset == "alternating":
-            x_tot, y_tot, datatypes = generate_data(10000, 'alternating')
-            y_tot = np.argmax(y_tot, axis=1)
-            dataset_tosave = {'x': x_tot, 'y': y_tot, 'datatypes': datatypes}
-            save_dataset('../data/synthetic/alternating/dataset_alternating.npy', dataset_tosave)
-        #the instant depends only on 1 feature, all other features for all the instances in the dataset are either 1 or 0
-        elif args.dataset == "syn4":
-            x_tot, y_tot, datatypes = generate_invase(10000, 'syn4')
-            y_tot = np.argmax(y_tot, axis=1)
-            dataset_tosave = {'x': x_tot, 'y': y_tot, 'datatypes': datatypes}
-            save_dataset('../data/synthetic/invase/dataset_syn4.npy', dataset_tosave)
-        elif args.dataset == "syn4_mean5":
-            x_tot, y_tot, datatypes = generate_invase(10000, 'syn4')
-            y_tot = np.argmax(y_tot, axis=1)
-            dataset_tosave = {'x': x_tot, 'y': y_tot, 'datatypes': datatypes}
-            save_dataset('../data/synthetic/invase/dataset_syn4_mean5.npy', dataset_tosave)
-        elif args.dataset == "syn5":
-            x_tot, y_tot, datatypes = generate_invase(10000, 'syn5')
-            y_tot = np.argmax(y_tot, axis=1)
-            dataset_tosave = {'x': x_tot, 'y': y_tot, 'datatypes': datatypes}
-            save_dataset('../data/synthetic/invase/dataset_syn5.npy', dataset_tosave)
-        elif args.dataset == "syn6":
-            x_tot, y_tot, datatypes = generate_invase(10000, 'syn6')
-            y_tot = np.argmax(y_tot, axis=1)
-            dataset_tosave = {'x': x_tot, 'y': y_tot, 'datatypes': datatypes}
-            save_dataset('../data/synthetic/invase/dataset_syn6.npy', dataset_tosave)
-        elif args.dataset == "total":
-            x_tot, y_tot, datatypes = generate_invase(10000, 'total')
-            y_tot = np.argmax(y_tot, axis=1)
-            dataset_tosave = {'x': x_tot, 'y': y_tot, 'datatypes': datatypes}
-            save_dataset('../data/synthetic/qtip/dataset_total.npy', dataset_tosave)
+        generator, datatype, path, save_datatypes = SYNTHETIC_GENERATORS[args.dataset]
+        x_tot, y_tot, datatypes = generator(10000, datatype)
+        y_tot = np.argmax(y_tot, axis=1)
+        dataset_tosave = {'x': x_tot, 'y': y_tot}
+        if save_datatypes:
+            dataset_tosave['datatypes'] = datatypes
+        save_dataset(path, dataset_tosave)
 
     ####################################
     # define essential quantities
@@ -180,8 +139,6 @@ def get_data(args, synthetic):
     y = y_tot[rand_perm_nums[0:N]]
     Xtst = x_tot[rand_perm_nums[N:], :]
     ytst = y_tot[rand_perm_nums[N:]]
-    global Xtst_means
-    Xtst_means = np.mean(Xtst, 0)
     if "syn" in args.dataset:
         datatypes_tr = datatypes[rand_perm_nums[0:N]]
         datatypes_tst=datatypes[rand_perm_nums[N:]]
@@ -249,10 +206,12 @@ def train(args, model, optimizer, criterion, X, Xtst, y, ytst):
     print("Model saved")
     return saved_model_path
 
-def test(args):
+def test(args, model, Xtst, ytst, datatypes_tst):
+    dataset = args.dataset
+    Xtst_means = np.mean(Xtst, 0)
     print(f"dataset: {args.dataset}")
     # pruning
-    if prune:
+    if args.prune:
         print("testing a subset of features")
         features_num = np.arange(Xtst.shape[1])
 
@@ -277,8 +236,7 @@ def test(args):
                 try:
                     rank_str = data[args.dataset][met]
                 except KeyError:
-                    print("\nError: The dataset is not suited for global selection")
-                    exit()
+                    sys.exit("\nError: The dataset is not suited for global selection")
                 rank = [int(num) for num in rank_str.strip().split(",")]
                 # important_features = result
                 important_features = rank[:ktop]
@@ -362,7 +320,7 @@ def test(args):
 if  __name__ =='__main__':
 
     args = get_args()
-    X, Xtst, y, ytst, x_tot, y_tot, datatypes_tr, datatypes_tst, datatypes_tst_num_relevantfeatures =get_data(args)
+    X, Xtst, y, ytst, x_tot, y_tot, datatypes_tr, datatypes_tst, datatypes_tst_num_relevantfeatures =get_data(args, list(SYNTHETIC_GENERATORS))
     model, criterion, optimizer = get_net(x_tot, args)
 
 
@@ -376,7 +334,7 @@ if  __name__ =='__main__':
     ###########################################
     # TEST FOR SYNTHETIC DATASETS (GLOBAL AND LOCAL) (TABLE 1)
     elif args.mode == "test":
-       test(args)
+       test(args, model, Xtst, ytst, datatypes_tst)
 
     # elif mode=='test':
     #

@@ -17,3 +17,18 @@ code/models/*.pt
 .vibe-wise/
 .venv/
 docs/
+
+__pycache__/
+
+# run artifacts
+publish_bif_tab/code/checkpoints_bif/
+publish_bif_tab/code/rankings/global/
+publish_bif_tab/code/rankings/local/
+publish_bif_tab/code/results/
+publish_bif_tab/code/weights/
+*.log
+
+# generated synthetic datasets and downloaded sdgym data
+publish_bif_tab/data/synthetic/*
+!publish_bif_tab/data/synthetic/nonlinear_additive/
+publish_bif_tab/data/data/
