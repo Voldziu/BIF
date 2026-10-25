@@ -1,6 +1,7 @@
 import pickle
 
 import numpy as np
+
 from bif.data.tab_dataloader import load_adult_short, load_credit, load_intrusion
 from bif.paths import DATA_DIR
 

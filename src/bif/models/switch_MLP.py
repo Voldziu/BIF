@@ -19,7 +19,7 @@ class Modelnn(nn.Module):
         point_estimate,
     ):
         # def __init__(self, input_dim, hidden_dim):
-        super(Modelnn, self).__init__()
+        super().__init__()
 
         # self.W = LR_model
         self.parameter = Parameter(-1e-10 * torch.ones(input_num), requires_grad=True)
@@ -38,9 +38,7 @@ class Modelnn(nn.Module):
 
     def switch_func_fc(self, output, SstackT):
         # output is (100,10,24,24), we want to have 100,150,10,24,24, I guess
-        output = torch.einsum(
-            "ij, mj -> imj", (SstackT, output)
-        )  # samples, batchsize, dimension
+        output = torch.einsum("ij, mj -> imj", (SstackT, output))  # samples, batchsize, dimension
         output = output.reshape(output.shape[0] * output.shape[1], output.shape[2])
         return output, SstackT
 
@@ -54,9 +52,7 @@ class Modelnn(nn.Module):
 
         # compute the variance
 
-        var_phi = ((phi / torch.sum(phi)) * (1 - (phi / torch.sum(phi)))) / (
-            torch.sum(phi) + 1
-        )
+        var_phi = ((phi / torch.sum(phi)) * (1 - (phi / torch.sum(phi)))) / (torch.sum(phi) + 1)
 
         # this is the mean which we use as a proxy for S importance
         if self.point_estimate:
@@ -65,9 +61,7 @@ class Modelnn(nn.Module):
         else:
             """ draw Gamma RVs using phi and 1 """
             num_samps = self.num_samps_for_switch
-            concentration_param = phi.view(-1, 1).repeat(
-                1, num_samps
-            )  # [feat x sampnum]
+            concentration_param = phi.view(-1, 1).repeat(1, num_samps)  # [feat x sampnum]
             beta_param = torch.ones(concentration_param.size())  # [feat x sampnum]
             # Gamma has two parameters, concentration and beta, all of them are copied to 200,150 matrix
             Gamma_obj = Gamma(concentration_param, beta_param)  # [feat x sampnum]
@@ -76,14 +70,12 @@ class Modelnn(nn.Module):
             if any(torch.sum(gamma_samps, 0) == 0):
                 logger.warning("sum of gamma samps are zero!")
             else:
-                Sstack = gamma_samps / torch.sum(
-                    gamma_samps, 0
-                )  # input dim by  # samples
+                Sstack = gamma_samps / torch.sum(gamma_samps, 0)  # input dim by  # samples
 
             # x_samps = torch.einsum("ij,jk -> ijk",(x, Sstack)) #([100, 29, 150]) 100- batch size, 150 - samples
 
             SstackT = Sstack.t()  # Dirichlet samples by mini_batch
-            output, Sprime = self.switch_func_fc(x, SstackT)
+            output, _Sprime = self.switch_func_fc(x, SstackT)
             S = SstackT
             # x_samps = torch.einsum("ij,jk -> ijk", (x, Sstack))  # ([150, 10, 100]) batch size, dim, samples
             # x_out = torch.einsum("bjk, j -> bk", (x_samps, torch.squeeze(self.W)))  # [100,150]
@@ -145,7 +137,7 @@ class Model_switchlearning(nn.Module):
         point_estimate,
     ):
         # def __init__(self, input_dim, hidden_dim):
-        super(Model_switchlearning, self).__init__()
+        super().__init__()
         # local importance net
         impnet_num = 200
         self.phi_fc1 = nn.Linear(input_num, impnet_num)
@@ -219,21 +211,15 @@ class Model_switchlearning(nn.Module):
                     concentration_param = this_phi_vec.view(-1, 1).repeat(
                         1, num_samps
                     )  # [feat x sampnum]
-                    beta_param = torch.ones(
-                        concentration_param.size()
-                    )  # [feat x sampnum]
+                    beta_param = torch.ones(concentration_param.size())  # [feat x sampnum]
                     # Gamma has two parameters, concentration and beta, all of them are copied to 200,150 matrix
-                    Gamma_obj = Gamma(
-                        concentration_param, beta_param
-                    )  # [feat x sampnum]
+                    Gamma_obj = Gamma(concentration_param, beta_param)  # [feat x sampnum]
                     gamma_samps = Gamma_obj.rsample()  # feat x samples_num
 
                     if any(torch.sum(gamma_samps, 0) == 0):
                         logger.warning("sum of gamma samps are zero!")
                     else:
-                        Sstack = gamma_samps / torch.sum(
-                            gamma_samps, 0
-                        )  # input dim by  # samples
+                        Sstack = gamma_samps / torch.sum(gamma_samps, 0)  # input dim by  # samples
 
                     S[i, :, :] = Sstack
             else:
@@ -301,7 +287,7 @@ class ThreeNet(nn.Module):
         point_estimate,
     ):
         # def __init__(self, input_dim, hidden_dim):
-        super(ThreeNet, self).__init__()
+        super().__init__()
 
         self.trained_model = baseline_net
         self.switch_net = switch_net

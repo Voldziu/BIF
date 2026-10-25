@@ -4,6 +4,7 @@ import socket
 
 import numpy as np
 import pandas as pd
+from sklearn.model_selection import train_test_split
 
 # if sys.version_info[0] > 2:
 #     import sdgym
@@ -17,7 +18,6 @@ logger = get_logger(__name__)
 # cleaned for publishing
 # import xgboost
 # from autodp import privacy_calibrator
-from sklearn.model_selection import train_test_split
 
 #################################
 
@@ -51,21 +51,13 @@ def load_intrusion():
 
     logger.info("dataset is intrusion")
     logger.info("%s", socket.gethostname())
-    data, categorical_columns, ordinal_columns = sdgym.load_dataset("intrusion")
+    data, _categorical_columns, _ordinal_columns = sdgym.load_dataset("intrusion")
 
     """ some specifics on this dataset """
-    n_classes = 5  # removed to 5
 
     """ some changes we make in the type of features for applying to our model """
     categorical_columns_binary = [6, 11, 13, 20]  # these are binary categorical columns
-    the_rest_columns = list(
-        set(np.arange(data[:, :-1].shape[1])) - set(categorical_columns_binary)
-    )
-
-    num_numerical_inputs = len(
-        the_rest_columns
-    )  # 10. Separately from the numerical ones, we compute the length-scale for the rest columns
-    num_categorical_inputs = len(categorical_columns_binary)  # 4.
+    the_rest_columns = list(set(np.arange(data[:, :-1].shape[1])) - set(categorical_columns_binary))
 
     raw_labels = data[:, -1]
     raw_input_features = data[:, the_rest_columns + categorical_columns_binary]
@@ -126,7 +118,6 @@ def load_covtype():
         set(np.arange(data.shape[1])) - set(numerical_columns + ordinal_columns)
     )
     # Note: in this dataset, the categorical variables are all binary
-    n_classes = 7
 
     logger.debug("data shape is %s", data.shape)
     logger.debug("indices for numerical columns are %s", numerical_columns)
@@ -136,9 +127,6 @@ def load_covtype():
     # sorting the data based on the type of features.
     data = data[:, numerical_columns + ordinal_columns + categorical_columns]
     # data = data[0:150000, numerical_columns + ordinal_columns + categorical_columns] # for fast testing the results
-
-    num_numerical_inputs = len(numerical_columns)
-    num_categorical_inputs = len(categorical_columns + ordinal_columns) - 1
 
     inputs = data[:20000, :-1]
     target = data[:20000, -1]
@@ -248,7 +236,6 @@ def load_credit():
         test_size=0.20,
         random_state=seed_number,
     )
-    n_classes = 2
 
     return X_train, y_train, X_test, y_test.squeeze()
 
@@ -263,15 +250,10 @@ def load_adult():
 
     """ some specifics on this dataset """
     numerical_columns = list(
-        set(np.arange(data[:, :-1].shape[1]))
-        - set(categorical_columns + ordinal_columns)
+        set(np.arange(data[:, :-1].shape[1])) - set(categorical_columns + ordinal_columns)
     )
-    n_classes = 2
 
     data = data[:, numerical_columns + ordinal_columns + categorical_columns]
-
-    num_numerical_inputs = len(numerical_columns)
-    num_categorical_inputs = len(categorical_columns + ordinal_columns) - 1
 
     inputs = data[:, :-1]
     target = data[:, -1]

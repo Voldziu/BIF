@@ -3,6 +3,7 @@ import os
 import urllib.request
 
 import numpy as np
+
 from bif.paths import DATA_DIR
 
 BASE_URL = "http://sdgym.s3.amazonaws.com/datasets/"
@@ -24,8 +25,8 @@ def _load_file(filename, loader):
 
 
 def _get_columns(metadata):
-    categorical_columns = list()
-    ordinal_columns = list()
+    categorical_columns = []
+    ordinal_columns = []
     for column_idx, column in enumerate(metadata["columns"]):
         if column["type"] == "categorical":
             categorical_columns.append(column_idx)

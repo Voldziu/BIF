@@ -7,9 +7,11 @@ from pathlib import Path
 import numpy as np
 import torch
 import yaml
+
 from bif.featimp import test_get_switches, test_pruned, test_pruned_syn, train_switches
 from bif.paths import CHECKPOINTS_DIR, OUTPUTS_DIR
-from bif.train_network import get_data, get_net, train as train_network
+from bif.train_network import get_data, get_net
+from bif.train_network import train as train_network
 from bif.utils.logger import get_logger, setup_logging
 from bif.utils.seed import set_seed
 
@@ -56,9 +58,7 @@ def get_args():
     parser.add_argument("--testtype", default="local")  # global, local
     parser.add_argument("--prune", default=1, type=int)  # tests the subset of features
     parser.add_argument("--ktop", default=5, type=int)
-    parser.add_argument(
-        "--met", default=4, type=int
-    )  # 0-bif,  1-shap, 2-invase 3-l2x 4-lime
+    parser.add_argument("--met", default=4, type=int)  # 0-bif,  1-shap, 2-invase 3-l2x 4-lime
     parser.add_argument("--train_epochs", default=500, type=int)  # 500
     parser.add_argument("--which_net", default="FC")
     parser.add_argument("--seed", default=None, type=int)
@@ -95,7 +95,9 @@ checkpoints = {
     "subtract": str(CHECKPOINTS_DIR / "subtract_nn_LR_model0_epochs_500_acc_0.99.npy"),
     "xor": str(CHECKPOINTS_DIR / "xor_nn_LR_model0_epochs_500_acc_0.97.npy"),
     "orange_skin": str(CHECKPOINTS_DIR / "orange_skin_nn_LR_model0_epochs_500_acc_1.00.npy"),
-    "nonlinear_additive": str(CHECKPOINTS_DIR / "nonlinear_additive_nn_LR_model0_epochs_500_acc_0.98.npy"),
+    "nonlinear_additive": str(
+        CHECKPOINTS_DIR / "nonlinear_additive_nn_LR_model0_epochs_500_acc_0.98.npy"
+    ),
     "syn4": str(CHECKPOINTS_DIR / "syn4_nn_LR_model0_epochs_500_acc_0.65.npy"),
     "syn5": str(CHECKPOINTS_DIR / "syn5_nn_LR_model0_epochs_500_acc_0.68.npy"),
     "syn6": str(CHECKPOINTS_DIR / "syn6_nn_LR_model0_epochs_500_acc_0.74.npy"),
@@ -132,10 +134,10 @@ def main():
         y,
         ytst,
         x_tot,
-        y_tot,
+        _y_tot,
         datatypes_tr,
         datatypes_tst,
-        datatypes_tst_num_relevantfeatures,
+        _datatypes_tst_num_relevantfeatures,
     ) = get_data(args, synthetic)
 
     #####################################
@@ -185,7 +187,7 @@ def main():
 
     # get switches
     if args.switch_nn:  # getting lcaol switches from the importance net
-        S, datatypes_test_samp_arg, datatypes_test_samp_onehot, inputs_test_samp = (
+        S, datatypes_test_samp_arg, _datatypes_test_samp_onehot, inputs_test_samp = (
             test_get_switches(
                 args.dataset,
                 args.switch_nn,
@@ -203,7 +205,12 @@ def main():
             S = torch.mean(S, axis=2)
     else:  # get global switches
         if switch_path is None:
-            global_switch_path = OUTPUTS_DIR / "rankings" / "global" / f"global_{args.dataset}_pointest_{args.point_estimate}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}.pt"
+            global_switch_path = (
+                OUTPUTS_DIR
+                / "rankings"
+                / "global"
+                / f"global_{args.dataset}_pointest_{args.point_estimate}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}.pt"
+            )
         else:
             global_switch_path = switch_path
         ts = os.path.getmtime(global_switch_path)

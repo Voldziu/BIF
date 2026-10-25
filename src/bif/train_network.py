@@ -132,9 +132,7 @@ def get_args():
     parser.add_argument("--testtype", default="local")  # global, local
     parser.add_argument("--prune", default=1, type=int)  # tests the subset of features
     parser.add_argument("--ktop", default=5, type=int)
-    parser.add_argument(
-        "--met", default=4, type=int
-    )  # 0-bif,  1-shap, 2-invase 3-l2x 4-lime
+    parser.add_argument("--met", default=4, type=int)  # 0-bif,  1-shap, 2-invase 3-l2x 4-lime
     parser.add_argument("--train_epochs", default=50, type=int)  # 500
     parser.add_argument("--method", default="nn")
     parser.add_argument("--which_net", default="FC")
@@ -196,12 +194,9 @@ def get_data(args, synthetic):
     ####################################
     # define essential quantities
 
-    N_tot, d = x_tot.shape
+    N_tot, _d = x_tot.shape
     training_data_por = 0.8
     N = int(training_data_por * N_tot)
-    N_test = N_tot - N
-
-    file_write = True
 
     # at every repeat, we reshuffle data
     rand_perm_nums = np.random.permutation(N_tot)
@@ -222,11 +217,7 @@ def get_data(args, synthetic):
             None,
         )
 
-    if (
-        args.dataset == "adult_short"
-        or args.dataset == "credit"
-        or args.dataset == "intrusion"
-    ):
+    if args.dataset == "adult_short" or args.dataset == "credit" or args.dataset == "intrusion":
         Xtst = X_test
         X = X_train
         ytst = y_test
@@ -246,11 +237,8 @@ def get_data(args, synthetic):
 
 
 def get_net(x_tot, args):
-    if args.dataset == "intrusion":
-        output_num = 4
-    else:
-        output_num = 2
-    sample_num, input_num = x_tot.shape
+    output_num = 4 if args.dataset == "intrusion" else 2
+    _sample_num, input_num = x_tot.shape
     if args.method == "nn":
         if args.which_net == "FC_net":
             hidden_dim = 400
@@ -260,9 +248,7 @@ def get_net(x_tot, args):
             model = FC(input_num, output_num)
         criterion = nn.CrossEntropyLoss()
         # optimizer = optim.SGD(net.parameters(), lr=0.001, momentum=0.9)
-        optimizer = optim.SGD(
-            model.parameters(), lr=0.001, momentum=0.9, weight_decay=5e-4
-        )
+        optimizer = optim.SGD(model.parameters(), lr=0.001, momentum=0.9, weight_decay=5e-4)
 
     return model, criterion, optimizer
 
@@ -272,8 +258,7 @@ def train(args, model, optimizer, criterion, X, Xtst, y, ytst):
     iter_sigmas = np.array([0.0])
     if args.method == "nn":
         LR_model0 = {}
-    for k in range(iter_sigmas.shape[0]):
-        sigma = iter_sigmas[k]
+    for _k in range(iter_sigmas.shape[0]):
         for repeat_idx in range(num_repeat):
             for epoch in range(args.train_epochs):
                 logger.info("epoch number: %s", epoch)
@@ -287,9 +272,9 @@ def train(args, model, optimizer, criterion, X, Xtst, y, ytst):
                 # TEST per epoch
                 y_pred = model(torch.Tensor(Xtst))
                 y_pred = torch.argmax(y_pred, dim=1)
-                accuracy = np.sum(
-                    np.round(y_pred.detach().cpu().numpy().flatten()) == ytst
-                ) / len(ytst)
+                accuracy = np.sum(np.round(y_pred.detach().cpu().numpy().flatten()) == ytst) / len(
+                    ytst
+                )
                 logger.info("test accuracy: %s", accuracy)
 
             LR_model0[repeat_idx] = model.state_dict()
@@ -297,10 +282,7 @@ def train(args, model, optimizer, criterion, X, Xtst, y, ytst):
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
     saved_model_path = str(
         CHECKPOINTS_DIR
-        / (
-            "%s_%s_LR_model0_epochs_%d_acc_%.2f"
-            % (args.dataset, args.method, args.train_epochs, accuracy)
-        )
+        / f"{args.dataset}_{args.method}_LR_model0_epochs_{args.train_epochs:d}_acc_{accuracy:.2f}"
     )
     np.save(saved_model_path, LR_model0)
     logger.info("Model saved")
@@ -393,11 +375,9 @@ def test(args, model, Xtst, ytst, datatypes_tst):
                         important_features_instance_onehot[i, imp_feat] = 1
 
                 # pruning local
-                logger.debug(
-                    "unimportant features shape: %s", unimportant_features_instance.shape
-                )
+                logger.debug("unimportant features shape: %s", unimportant_features_instance.shape)
                 logger.info("pruning local")
-                for i, data in enumerate(test):
+                for i, _data in enumerate(test):
                     test[i, unimportant_features_instance[i]] = Xtst_means[
                         unimportant_features_instance[i]
                     ]
@@ -408,22 +388,16 @@ def test(args, model, Xtst, ytst, datatypes_tst):
             logger.debug("the shape of test dataset is: %s", test.shape)
 
             i = 0  # choose a sample
-            mini_batch_size = 2000
-            datatypes_test_samp = None
             # loading the trained model on a dataset (credit, adult, intrusion, etc.)
             for file in os.listdir(CHECKPOINTS_DIR):
                 if dataset in file:
-                    checkpoint_model = np.load(
-                        CHECKPOINTS_DIR / file, allow_pickle=True
-                    )
+                    checkpoint_model = np.load(CHECKPOINTS_DIR / file, allow_pickle=True)
                     logger.info("Loaded original checkpoint: %s", file)
             model.load_state_dict(checkpoint_model[()][0], strict=False)
             # testing the subset of features on a trained model
             y_pred = model(torch.Tensor(test))
             y_pred = torch.argmax(y_pred, dim=1)
-            accuracy = np.sum(
-                np.round(y_pred.detach().cpu().numpy().flatten()) == ytst
-            ) / len(ytst)
+            accuracy = np.sum(np.round(y_pred.detach().cpu().numpy().flatten()) == ytst) / len(ytst)
             logger.info("test accuracy: %s", accuracy)
 
             #######################
@@ -447,10 +421,10 @@ def main():
         y,
         ytst,
         x_tot,
-        y_tot,
-        datatypes_tr,
+        _y_tot,
+        _datatypes_tr,
         datatypes_tst,
-        datatypes_tst_num_relevantfeatures,
+        _datatypes_tst_num_relevantfeatures,
     ) = get_data(args, list(SYNTHETIC_GENERATORS))
     model, criterion, optimizer = get_net(x_tot, args)
 

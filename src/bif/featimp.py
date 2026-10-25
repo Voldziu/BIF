@@ -232,18 +232,12 @@ def shuffle_data(y, x, how_many_samps, datatypes=None):
     idx = np.random.permutation(how_many_samps)
     shuffled_y = y[idx]
     shuffled_x = x[idx, :]
-    if datatypes is None:
-        shuffled_datatypes = None
-    else:
-        shuffled_datatypes = datatypes[idx]
+    shuffled_datatypes = None if datatypes is None else datatypes[idx]
     return shuffled_y, shuffled_x, shuffled_datatypes
 
 
 def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes_tst):
-    if args.dataset == "intrusion":
-        output_num = 4
-    else:
-        output_num = 2
+    output_num = 4 if args.dataset == "intrusion" else 2
 
     num_samples_tr, num_feat = X.shape
     mean_of_means = np.zeros(num_feat)
@@ -253,7 +247,7 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
         logger.info("repeat_idx: %s", repeat_idx)
         ####################
         # get combined model (g+switches, based on the choice of local or global feature selection) and load the model g, and train switches
-        if args.switch_nn == False:
+        if not args.switch_nn:
             model = Modelnn(
                 num_feat,
                 output_num,
@@ -273,14 +267,14 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
         model.load_state_dict(loaded_model[()][repeat_idx], strict=False)
         if args.set_hooks:
             # in case you use pre-trained classifier
-            h = model.fc1.weight.register_hook(lambda grad: grad * 0)
-            h = model.fc2.weight.register_hook(lambda grad: grad * 0)
-            h = model.fc4.weight.register_hook(lambda grad: grad * 0)
+            model.fc1.weight.register_hook(lambda grad: grad * 0)
+            model.fc2.weight.register_hook(lambda grad: grad * 0)
+            model.fc4.weight.register_hook(lambda grad: grad * 0)
             # h = model.bn1.weight.register_hook(lambda grad: grad * 0)
             # h = model.bn2.weight.register_hook(lambda grad: grad * 0)
-            h = model.fc1.bias.register_hook(lambda grad: grad * 0)
-            h = model.fc2.bias.register_hook(lambda grad: grad * 0)
-            h = model.fc4.bias.register_hook(lambda grad: grad * 0)
+            model.fc1.bias.register_hook(lambda grad: grad * 0)
+            model.fc2.bias.register_hook(lambda grad: grad * 0)
+            model.fc4.bias.register_hook(lambda grad: grad * 0)
             # h = model.bn1.bias.register_hook(lambda grad: grad * 0)
             # h = model.bn2.bias.register_hook(lambda grad: grad * 0)
 
@@ -294,8 +288,11 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
         how_many_iter = int(num_samples_tr / args.batch)
         training_loss_per_epoch = np.zeros(how_many_epochs)
         annealing_steps = float(8000.0 * how_many_epochs)
-        beta_func = lambda s: min(s, annealing_steps) / annealing_steps
-        yTrain, xTrain, datatypesTrain = shuffle_data(
+
+        def beta_func(s, annealing_steps=annealing_steps):
+            return min(s, annealing_steps) / annealing_steps
+
+        yTrain, xTrain, _datatypesTrain = shuffle_data(
             y,
             X,
             num_samples_tr,
@@ -309,11 +306,9 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
                 # get the inputs
                 inputs = xTrain[i * args.batch : (i + 1) * args.batch, :]
                 labels = yTrain[i * args.batch : (i + 1) * args.batch]
-                if args.dataset == "alternating" or "syn" in args.dataset:
-                    datatypes_train_batch = datatypesTrain[i * args.batch : (i + 1) * args.batch]
                 optimizer.zero_grad()
                 # run the model
-                outputs, phi_cand, S, prephi, var_phi = model(
+                outputs, phi_cand, S, _prephi, var_phi = model(
                     torch.Tensor(inputs),
                     args.batch,
                 )  # the example shape 100,10,150
@@ -391,9 +386,7 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
             gamma_samps = Gamma_obj.rsample()
             Sstack = gamma_samps / torch.sum(gamma_samps, 0)
             avg_S = torch.mean(Sstack, 1)
-            std_S = torch.std(Sstack, 1)
             posterior_mean_switch = avg_S.detach().numpy()
-            posterior_std_switch = std_S.detach().numpy()
             # posterior_mean_switch_mat[repeat_idx,:] = posterior_mean_switch
             logger.debug("estimated posterior mean of Switch is %s", posterior_mean_switch)
             mean_of_means += posterior_mean_switch
@@ -447,7 +440,6 @@ def test_get_switches(
     i = 0  # choose a sample
     batch = X_test.shape[0]  # entire test dataset
     inputs_test_samp = X_test[i * batch : (i + 1) * batch, :]  # (batch* feat_num)
-    labels_test_samp = y_test[i * batch : (i + 1) * batch]
     if dataset == "alternating" or "syn" in dataset:
         datatypes_test_samp = datatypes_test[i * batch : (i + 1) * batch]
 
@@ -488,7 +480,7 @@ def test_get_switches(
     # run the forward test on the original all features to get the S importance values
     inputs_test_samp = torch.Tensor(inputs_test_samp)
     model.eval()
-    outputs, phi, S, phi_est, var_phi = model(inputs_test_samp, batch)
+    _outputs, _phi, S, _phi_est, _var_phi = model(inputs_test_samp, batch)
     torch.set_printoptions(profile="full")
 
     return S, datatypes_test_samp_arg, datatypes_test_samp, inputs_test_samp
@@ -505,10 +497,7 @@ def test_pruned(S, inputs_test_samp, ktop, model_g, X_test, y_test, args):
     X_test_means = np.mean(X_test, 0)
     logger.debug("X_test_means: %s", X_test_means)
 
-    if args.dataset == "intrusion":
-        output_num = 4
-    else:
-        output_num = 2
+    output_num = 4 if args.dataset == "intrusion" else 2
 
     inputs_test_samp1 = inputs_test_samp.clone()
     (OUTPUTS_DIR / "rankings" / "local").mkdir(parents=True, exist_ok=True)
@@ -530,7 +519,7 @@ def test_pruned(S, inputs_test_samp, ktop, model_g, X_test, y_test, args):
     logger.debug("unimportant features shape %s", instance_unimportant_features.shape)
 
     # run the test (forward pass) on the subset of features, which were selected, the rest is pruned/zeroed out/ mean
-    for i, data in enumerate(inputs_test_samp1):
+    for i, _data in enumerate(inputs_test_samp1):
         inputs_test_samp1[i, instance_unimportant_features[i]] = torch.Tensor(
             X_test_means[instance_unimportant_features[i]],
         )
@@ -654,11 +643,11 @@ def main(args, output_num):
         X_test,
         y,
         ytst,
-        x_tot,
-        y_tot,
+        _x_tot,
+        _y_tot,
         datatypes_tr,
         datatypes_tst,
-        datatypes_tst_num_relevantfeatures,
+        _datatypes_tst_num_relevantfeatures,
     ) = get_data(args, synthetic)
 
     # global X_test_means
@@ -699,7 +688,7 @@ def main(args, output_num):
 
         if args.switch_nn:
             # getting lcaol switches from the importance net
-            S, datatypes_test_samp_arg, datatypes_test_samp_onehot, inputs_test_samp = (
+            S, datatypes_test_samp_arg, _datatypes_test_samp_onehot, inputs_test_samp = (
                 test_get_switches(
                     args.dataset,
                     args.switch_nn,
