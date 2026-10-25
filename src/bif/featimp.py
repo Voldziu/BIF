@@ -66,6 +66,9 @@ from bif.models.nn_3hidden import FC
 from bif.models.switch_MLP import Model_switchlearning, Modelnn
 from bif.paths import CHECKPOINTS_DIR, OUTPUTS_DIR
 from bif.train_network import get_data
+from bif.utils.logger import get_logger, setup_logging
+
+logger = get_logger(__name__)
 
 ##################################################3
 # ARGUMENTS
@@ -247,7 +250,7 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
     num_repeat = 1  # repeating the entire experiment
 
     for repeat_idx in range(num_repeat):
-        print(repeat_idx)
+        logger.info("repeat_idx: %s", repeat_idx)
         ####################
         # get combined model (g+switches, based on the choice of local or global feature selection) and load the model g, and train switches
         if args.switch_nn == False:
@@ -283,7 +286,7 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
 
         ############################################
         # perform training
-        print("Starting Switch Training")
+        logger.info("Starting Switch Training")
         # optimizer = optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
         optimizer = optim.Adam(model.parameters(), lr=args.lr)
         # optimizer = optim.Adadelta(model.parameters(), lr=args.lr, rho=0.9, eps=1e-06, weight_decay=0)
@@ -333,32 +336,31 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
                 optimizer.step()
                 running_loss += loss.item()
 
-                # print
+                # log
                 if i % how_many_iter == 0:
                     if args.switch_nn:  # instancewise, averaging over all the exmaples
-                        print("Local setting:")  # local
+                        logger.info("Local setting:")  # local
                         if args.point_estimate:
-                            print("Mean over importance vectors batch: ", S.mean(dim=0))
+                            logger.debug("Mean over importance vectors batch: %s", S.mean(dim=0))
                         else:
-                            print(
-                                "Mean over batch and samples",
+                            logger.debug(
+                                "Mean over batch and samples %s",
                                 S.mean(dim=0).mean(dim=1),
                             )  # batch x feat x samtc
                     else:  # global (no switch nn)
-                        print("Global setting:")
+                        logger.info("Global setting:")
                         if args.point_estimate:
-                            print("One importance vector", S)
-                            # print(torch.argsort(S)[::-1])
+                            logger.debug("One importance vector %s", S)
                             S_global_final = S
                         else:
-                            print("Mean over samples", S.mean(dim=0))
-                            print(torch.argsort(S.mean(dim=0), descending=True))
+                            logger.debug("Mean over samples %s", S.mean(dim=0))
+                            logger.debug("%s", torch.argsort(S.mean(dim=0), descending=True))
                             S_global_final = S.mean(dim=0)
-                        print(f"Variance: {var_phi}")
+                        logger.debug("Variance: %s", var_phi)
 
             training_loss_per_epoch[epoch] = running_loss
-            print("epoch number is ", epoch)
-            print("running loss is \n", running_loss)
+            logger.info("epoch number is %s", epoch)
+            logger.info("running loss is %s", running_loss)
             # if global save the rank
         if not args.switch_nn:
             switches_path = (
@@ -370,17 +372,17 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
                 )
             )
             torch.save(S_global_final, switches_path)
-            print(f"Global switch saved to {switches_path}")
+            logger.info("Global switch saved to %s", switches_path)
 
-        # print('Finished global Training\n')
+        # logger.info('Finished global Training')
 
         if not args.switch_nn:
             estimated_params = list(model.parameters())
             """ posterior mean over the switches """
             # num_samps_for_switch
             phi_est = F.softplus(torch.Tensor(estimated_params[0]))
-            print("estimated parameters are ", phi_est.detach().numpy())
-            print("-" * 20)
+            logger.debug("estimated parameters are %s", phi_est.detach().numpy())
+            logger.debug("-" * 20)
             # switch_parameter_mat[repeat_idx,:] = phi_est.detach().numpy()
             concentration_param = phi_est.view(-1, 1).repeat(1, 5000)
             # beta_param = torch.ones(self.hidden_dim,1).repeat(1,num_samps)
@@ -393,7 +395,7 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
             posterior_mean_switch = avg_S.detach().numpy()
             posterior_std_switch = std_S.detach().numpy()
             # posterior_mean_switch_mat[repeat_idx,:] = posterior_mean_switch
-            print("estimated posterior mean of Switch is", posterior_mean_switch)
+            logger.debug("estimated posterior mean of Switch is %s", posterior_mean_switch)
             mean_of_means += posterior_mean_switch
             # the whole model, switches and network
             switch_model_path = os.path.join(
@@ -433,7 +435,7 @@ def test_get_switches(
     switch_model_path=None,
 ):
     # get data sample, x, y, and gt_features
-    print(f"dataset: {dataset}")
+    logger.info("dataset: %s", dataset)
     _, num_feat = X_test.shape
     if switch_model_path is None:
         path = os.path.join(
@@ -467,9 +469,9 @@ def test_get_switches(
             point_estimate=args.point_estimate,
         )
     model.load_state_dict(torch.load(path), strict=False)
-    print(f"\nModel with importance network loaded from {path}")
+    logger.info("Model with importance network loaded from %s", path)
     ts = os.path.getmtime(path)
-    print(datetime.fromtimestamp(ts, tz=UTC).strftime("%Y-%m-%d %H:%M:%S"))
+    logger.info("%s", datetime.fromtimestamp(ts, tz=UTC).strftime("%Y-%m-%d %H:%M:%S"))
 
     # ground truth relevant features (used for synthtic data only)
     # relevant_features - indices
@@ -501,7 +503,7 @@ def test_get_switches(
 
 def test_pruned(S, inputs_test_samp, ktop, model_g, X_test, y_test, args):
     X_test_means = np.mean(X_test, 0)
-    print(X_test_means)
+    logger.debug("X_test_means: %s", X_test_means)
 
     if args.dataset == "intrusion":
         output_num = 4
@@ -525,7 +527,7 @@ def test_pruned(S, inputs_test_samp, ktop, model_g, X_test, y_test, args):
             instance_best_features_ascending,
             (inputs_test_samp1.shape[0], 1),
         )
-    print("unimportant features shape", instance_unimportant_features.shape)
+    logger.debug("unimportant features shape %s", instance_unimportant_features.shape)
 
     # run the test (forward pass) on the subset of features, which were selected, the rest is pruned/zeroed out/ mean
     for i, data in enumerate(inputs_test_samp1):
@@ -546,7 +548,7 @@ def test_pruned(S, inputs_test_samp, ktop, model_g, X_test, y_test, args):
     accuracy = np.sum(
         np.round(y_pred.detach().cpu().numpy().flatten()) == y_test,
     ) / len(y_test)
-    print(f"model g test accuracy top-{ktop} features: ", accuracy)
+    logger.info("model g test accuracy top-%s features: %s", ktop, accuracy)
 
     return accuracy
 
@@ -593,9 +595,8 @@ def test_pruned_syn(
             datatypes_test_samp_arg,
             args.switch_nn,
         )
-        print("mean median rank", mean_median_ranks)
-        # print(f"tpr: {tpr}, fdr: {fdr}")
-        print(f"mcc: {mcc}")
+        logger.info("mean median rank %s", mean_median_ranks)
+        logger.info("mcc: %s", mcc)
     else:
         if args.dataset in synthetic:
             batch = 2000
@@ -603,7 +604,7 @@ def test_pruned_syn(
             #    S = S.mean(dim=0)
 
             S = np.tile(S.detach().cpu().numpy(), (2000, 1))
-            print(S[0:5])
+            logger.debug("S[0:5]: %s", S[0:5])
 
             tpr, fdr, mcc = binary_classification_metrics(
                 S,
@@ -614,9 +615,8 @@ def test_pruned_syn(
                 True,
             )
 
-            # print("mean median rank", mean_median_ranks)
-            print(f"tpr: {tpr}, fdr: {fdr}")
-            print(f"mcc: {mcc}")
+            logger.info("tpr: %s, fdr: %s", tpr, fdr)
+            logger.info("mcc: %s", mcc)
         else:  # real datasets, no tpr, fdr, mcc can be calculated
             tpr, fdr = -1, -1
 
@@ -663,7 +663,6 @@ def main(args, output_num):
 
     # global X_test_means
     # X_test_means = np.mean(X_test, 0)
-    # print(X_test_means)
 
     #######################################################
     # VARIATIONAL INFERENCE PARAMS TO LEARN IMPORTANCE SWITCH
@@ -675,7 +674,7 @@ def main(args, output_num):
         if args.dataset in i and args.method in i:
             loaded_model = np.load(file, allow_pickle=True)
             model_g = file  # assigning here this args.dataset checkpoint bc for loop is going through all the checkpoints incl other datasets
-            print("Loaded: ", file)
+            logger.info("Loaded: %s", file)
     (OUTPUTS_DIR / "weights").mkdir(parents=True, exist_ok=True)
 
     # train mode
@@ -696,7 +695,7 @@ def main(args, output_num):
     # TEST
 
     if args.test:
-        print("\nTesting:\n")
+        logger.info("Testing:")
 
         if args.switch_nn:
             # getting lcaol switches from the importance net
@@ -713,7 +712,7 @@ def main(args, output_num):
                     switch_path,
                 )
             )
-            print("Got local switches from the importance network")
+            logger.info("Got local switches from the importance network")
             if not args.point_estimate:
                 S = torch.mean(S, axis=2)
         else:  # get global switches
@@ -723,7 +722,7 @@ def main(args, output_num):
                 / "global"
                 / f"global_{args.dataset}_pointest_{args.point_estimate}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}.pt",
             )
-            print(f"Switch global loaded: {S}")
+            logger.debug("Switch global loaded: %s", S)
             # S = S.unsqueeze(0).repeat(X_test.shape[0],1)
             inputs_test_samp = torch.Tensor(X_test)
             datatypes_test_samp_arg = None
@@ -762,18 +761,18 @@ def main(args, output_num):
                 args,
             )
 
-        print("Tested on the subset of features chosen for each instance")
+        logger.info("Tested on the subset of features chosen for each instance")
 
         return [accuracy]
 
     else:
-        print("Please test the global setting in train_network.py")
+        logger.info("Please test the global setting in train_network.py")
 
         #######################################
         # EVALUATION FOR SYNTHETIC DATASETS
         # we look here only on the local feature choice
 
-    # print('estimated posterior mean of Switch is', estimated_Switch)
+    # logger.info('estimated posterior mean of Switch is %s', estimated_Switch)
 
     # f = plt.figure(2)
     # plt.plot(np.arange(0, hidden_dim), trueSwitch, 'ko')
@@ -790,8 +789,9 @@ def main(args, output_num):
 
 
 if __name__ == "__main__":
+    setup_logging("featimp")
     args = get_args()
-    print(args)
+    logger.debug("args: %s", args)
 
     if "syn" in args.dataset and not args.switch_nn:
         sys.exit("Please use local setting to test alternating datasets")
@@ -802,11 +802,11 @@ if __name__ == "__main__":
 
     tprs, fdrs, Ss = [], [], []
     for i in range(runs):
-        print(f"\n\nRun: {i}\n")
+        logger.info("Run: %s", i)
         vals = main(args, output_num)
 
         if vals is None:
-            print("no local values returned")
+            logger.info("no local values returned")
             continue
 
         if len(vals) == 3:  # synthetic
@@ -820,20 +820,31 @@ if __name__ == "__main__":
             acc = vals[0]
             tprs.append(acc)
 
-    print("*" * 20)
+    logger.info("*" * 20)
     if len(vals) == 3:
         S_average = np.round(np.mean(Ss, axis=0), 3)
         S_average_nums = np.argsort(S_average)[::-1]
-        print(
-            f"tpr mean {np.mean(tprs)}, fdr mean: {np.mean(fdrs)}, tpr std {np.std(tprs)}, fdr_std {np.std(fdrs)}, S_testmean: {S_average}, S_args: {S_average_nums}",
+        logger.info(
+            "tpr mean %s, fdr mean: %s, tpr std %s, fdr_std %s, S_testmean: %s, S_args: %s",
+            np.mean(tprs),
+            np.mean(fdrs),
+            np.std(tprs),
+            np.std(fdrs),
+            S_average,
+            S_average_nums,
         )
-        print(",".join([str(a) for a in S_average_nums]))
+        logger.info("%s", ",".join([str(a) for a in S_average_nums]))
 
     if len(vals) == 1:  # real
-        print(f"final acc mean {np.mean(tprs)}")
-        print(f"final acc std {np.std(tprs)}")
-        print(
-            f"dataset {args.dataset}, ktop_real {args.ktop_real} lr {args.lr}, it {args.epochs}, batch {args.batch}",
+        logger.info("final acc mean %s", np.mean(tprs))
+        logger.info("final acc std %s", np.std(tprs))
+        logger.info(
+            "dataset %s, ktop_real %s lr %s, it %s, batch %s",
+            args.dataset,
+            args.ktop_real,
+            args.lr,
+            args.epochs,
+            args.batch,
         )
 
-    print("********END\n\n\n")
+    logger.info("********END")

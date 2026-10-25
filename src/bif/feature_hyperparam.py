@@ -3,8 +3,13 @@ import subprocess
 
 from sklearn.model_selection import ParameterGrid
 
+from bif.utils.logger import get_logger, setup_logging
+
+logger = get_logger(__name__)
+
 
 def main():
+    setup_logging("feature_hyperparam")
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset", default="adult_short")
     parser.add_argument("--ktop_real", default=1, type=int)
@@ -21,7 +26,7 @@ def main():
     )
 
     for p in params:
-        print(p)
+        logger.info("%s", p)
 
         subprocess.call(
             [

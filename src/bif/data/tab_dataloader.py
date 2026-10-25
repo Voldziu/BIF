@@ -10,6 +10,9 @@ import pandas as pd
 # else:
 from bif.data import sdgym_like as sdgym
 from bif.paths import DATA_DIR
+from bif.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 # cleaned for publishing
 # import xgboost
@@ -46,8 +49,8 @@ def undersample(raw_input_features, raw_labels, undersampled_rate):
 def load_intrusion():
     seed_number = 0
 
-    print("dataset is intrusion")
-    print(socket.gethostname())
+    logger.info("dataset is intrusion")
+    logger.info("%s", socket.gethostname())
     data, categorical_columns, ordinal_columns = sdgym.load_dataset("intrusion")
 
     """ some specifics on this dataset """
@@ -66,7 +69,7 @@ def load_intrusion():
 
     raw_labels = data[:, -1]
     raw_input_features = data[:, the_rest_columns + categorical_columns_binary]
-    print(raw_input_features.shape)
+    logger.debug("raw_input_features shape: %s", raw_input_features.shape)
 
     # we remove the least label
     non4_tokeep = np.where(raw_labels != 4)[0]
@@ -109,8 +112,8 @@ def load_intrusion():
 def load_covtype():
     seed_number = 0
 
-    print("dataset is covtype")
-    print(socket.gethostname())
+    logger.info("dataset is covtype")
+    logger.info("%s", socket.gethostname())
     train_data = np.load(DATA_DIR / "covtype" / "train.npy")
     test_data = np.load(DATA_DIR / "covtype" / "test.npy")
     # we put them together and make a new train/test split in the following
@@ -125,10 +128,10 @@ def load_covtype():
     # Note: in this dataset, the categorical variables are all binary
     n_classes = 7
 
-    print("data shape is", data.shape)
-    print("indices for numerical columns are", numerical_columns)
-    print("indices for categorical columns are", categorical_columns)
-    print("indices for ordinal columns are", ordinal_columns)
+    logger.debug("data shape is %s", data.shape)
+    logger.debug("indices for numerical columns are %s", numerical_columns)
+    logger.debug("indices for categorical columns are %s", categorical_columns)
+    logger.debug("indices for ordinal columns are %s", ordinal_columns)
 
     # sorting the data based on the type of features.
     data = data[:, numerical_columns + ordinal_columns + categorical_columns]
@@ -182,10 +185,9 @@ def load_credit():
     seed_number = 0
     np.random.seed(seed_number)
 
-    print("Creditcard fraud detection dataset")  # this is homogeneous
+    logger.info("Creditcard fraud detection dataset")  # this is homogeneous
 
     # if len(credit_path)==0:
-    #     print("Please input the creditcard fraud dataset path")
     #     exit()
 
     data = pd.read_csv(DATA_DIR / "Kaggle_Credit" / "creditcard.csv")
@@ -213,7 +215,7 @@ def load_credit():
 
     data_features = data[feature_names]
     data_target = data[target]
-    print(data_features.shape)
+    logger.debug("data_features shape: %s", data_features.shape)
 
     """ we take a pre-processing step such that the dataset is a bit more balanced """
     raw_input_features = data_features.values
@@ -253,8 +255,8 @@ def load_credit():
 
 def load_adult():
     seed_number = 0
-    print("dataset is adult")  # this is heterogenous
-    print(socket.gethostname())
+    logger.info("dataset is adult")  # this is heterogenous
+    logger.info("%s", socket.gethostname())
     # if 'g0' not in socket.gethostname():
     data, categorical_columns, ordinal_columns = sdgym.load_dataset("adult")
     # else:

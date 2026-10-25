@@ -23,6 +23,9 @@ matplotlib.use('Agg')  # to plot without Xserver
 from bif.mnist.mnist_utils import plot_switches, load_two_label_mnist_data, switch_select_data, hard_select_data, \
   make_select_loader, train_classifier
 from bif.mnist.mnist_posthoc_accuracy_eval import test_posthoc_acc
+from bif.utils.logger import get_logger, setup_logging
+
+logger = get_logger(__name__)
 
 
 # def global_switch_eval(model, point_estimate, ar):
@@ -90,7 +93,7 @@ def train_selector(model, train_loader, epochs, lr, device):
 
     # training_loss_per_epoch[epoch] = running_loss/how_many_samps
     training_loss_per_epoch[epoch] = running_loss
-    print(f'Epoch {epoch} Loss {running_loss}')
+    logger.info("Epoch %s Loss %s", epoch, running_loss)
 
 
 def local_switch_eval(selector, test_loader, label_a, label_b, select_k, device, use_cuda, test_batch_size):
@@ -100,12 +103,12 @@ def local_switch_eval(selector, test_loader, label_a, label_b, select_k, device,
   if ',' in select_k:
     selected_ks = [int(k) for k in select_k.split(',')]
     for k in selected_ks:
-      print(f'eval at k = {k}')
+      logger.info("eval at k = %s", k)
       x_ts_select = hard_select_data(x_ts, ts_selection, k=k)
       select_test_loader = make_select_loader(x_ts_select, y_ts, False, test_batch_size, use_cuda)
       acc = test_posthoc_acc(label_a, label_b, select_test_loader, device)
       accs.append(acc)
-    print('accuracies:', accs)
+    logger.info("accuracies: %s", accs)
   elif select_k == 'mode':
     pass
     # modes =
@@ -153,16 +156,17 @@ def do_featimp_exp(ar):
 
   # classifier.load_state_dict(pt.load(f'models/{ar.dataset}_nn_ep4.pt'))
   train_classifier(classifier, train_loader, test_loader, ar.classifier_epochs, ar.classifier_lr, device)
-  print('Finished Training Classifier')
+  logger.info("Finished Training Classifier")
 
   model = SwitchNetWrapper(selector, classifier).to(device)
 
   train_selector(model, train_loader, ar.switch_epochs, ar.switch_lr, device)
-  print('Finished Training Selector')
+  logger.info("Finished Training Selector")
   local_switch_eval(selector, test_loader, ar.label_a, ar.label_b, ar.select_k, device, use_cuda, ar.test_batch_size)
 
 
 def main():
+  setup_logging("bif-mnist")
   ar = parse_args()
   pt.manual_seed(ar.seed)
   np.random.seed(ar.seed)
@@ -185,11 +189,11 @@ if __name__ == '__main__':
   # k4_res = [0.9838709677419355, 0.9742943548387096, 0.9868951612903226, 0.9788306451612904, 0.9788306451612904]
   # k5_res = [0.9803427419354839, 0.9813508064516129, 0.9879032258064516, 0.9768145161290323, 0.9828629032258065]
   #
-  # print('k1_avg =', sum(k1_res) / 5)
-  # print('k2_avg =', sum(k2_res) / 5)
-  # print('k3_avg =', sum(k3_res) / 5)
-  # print('k4_avg =', sum(k4_res) / 5)
-  # print('k5_avg =', sum(k5_res) / 5)
+  # k1_avg = sum(k1_res) / 5
+  # k2_avg = sum(k2_res) / 5
+  # k3_avg = sum(k3_res) / 5
+  # k4_avg = sum(k4_res) / 5
+  # k5_avg = sum(k5_res) / 5
 
 
 

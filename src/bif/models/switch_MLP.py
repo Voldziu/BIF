@@ -4,6 +4,10 @@ import torch.nn.functional as F
 from torch.distributions import Gamma
 from torch.nn.parameter import Parameter
 
+from bif.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
 
 class Modelnn(nn.Module):
     def __init__(
@@ -44,7 +48,7 @@ class Modelnn(nn.Module):
         pre_phi = self.parameter
         phi = F.softplus(self.parameter)
         if any(torch.isnan(phi)):
-            print("some Phis are NaN")
+            logger.warning("some Phis are NaN")
         # it looks like too large values are making softplus-transformed values very large and returns NaN.
         # this occurs when optimizing with a large step size (or/and with a high momentum value)
 
@@ -70,7 +74,7 @@ class Modelnn(nn.Module):
             gamma_samps = Gamma_obj.rsample()  # 200, 150, input_dim x samples_num
 
             if any(torch.sum(gamma_samps, 0) == 0):
-                print("sum of gamma samps are zero!")
+                logger.warning("sum of gamma samps are zero!")
             else:
                 Sstack = gamma_samps / torch.sum(
                     gamma_samps, 0
@@ -225,7 +229,7 @@ class Model_switchlearning(nn.Module):
                     gamma_samps = Gamma_obj.rsample()  # feat x samples_num
 
                     if any(torch.sum(gamma_samps, 0) == 0):
-                        print("sum of gamma samps are zero!")
+                        logger.warning("sum of gamma samps are zero!")
                     else:
                         Sstack = gamma_samps / torch.sum(
                             gamma_samps, 0
@@ -264,7 +268,7 @@ class Model_switchlearning(nn.Module):
             # gamma_samps = Gamma_obj.rsample()  # 200, 150, feat_dim x samples_num
 
             # if any(torch.sum(gamma_samps, 0) == 0):
-            #     print("sum of gamma samps are zero!")
+            #     logger.warning("sum of gamma samps are zero!")
             # else:
             #     Sstack = gamma_samps / torch.sum(gamma_samps, 0)  # input dim by  # samples
             #     #S = Sstack
@@ -322,7 +326,7 @@ class ThreeNet(nn.Module):
         phi = F.softplus(pre_phi)  # now the size of phi is mini_batch by input_dim
 
         if torch.sum(torch.isnan(phi)) >= 1:
-            print("some Phis are NaN")
+            logger.warning("some Phis are NaN")
 
         if self.point_estimate:
             S = phi / torch.sum(phi, dim=1).unsqueeze(dim=1)

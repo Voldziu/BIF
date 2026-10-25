@@ -9,6 +9,10 @@ import numpy as np
 from scipy.stats import chi2
 import random
 
+from bif.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
 def generate_XOR_labels(X):
 
     # sign = lambda a : (a>0)*1 - (a<0)*1
@@ -25,7 +29,6 @@ def generate_XOR_labels(X):
     # prob_0 = np.expand_dims(y / (1+y) ,1)
     #
     # y = np.concatenate((prob_0,prob_1), axis = 1)
-    # print(y[1:10])
 
     y = np.exp(X[:,0]*X[:,1])
 
@@ -57,7 +60,6 @@ def generate_subtract_labels(X):
     # prob_0 = np.expand_dims(y / (1+y) ,1)
     #
     # y = np.concatenate((prob_0,prob_1), axis = 1)
-    # print(y[1:10])
 
     y = np.exp(X[:,0]-X[:,1])
 
@@ -425,7 +427,7 @@ def create_data(datatype, n=1000):
   #these two lines for synthetic datasets
 
   if datatype=="XOR" or datatype=="xor" or datatype=="subtract" or datatype=="orange_skin" or datatype=="nonlinear_additive" or datatype=="switch" or "syn" in datatype:
-    print(f"Loading synthetic dataset: {datatype}")
+    logger.info("Loading synthetic dataset: %s", datatype)
 
     if datatype=="XOR" or datatype=="xor" or datatype=="subtract" or datatype=="orange_skin" or datatype=="nonlinear_additive":
       x_train, y_train, _ = generate_data(n=8000, datatype=datatype, seed=0) #10**6
@@ -439,13 +441,13 @@ def create_data(datatype, n=1000):
 
   #this line for real data
   if datatype=="adult" or datatype=="credit":
-    print(f"Loading real dataset: {datatype}")
+    logger.info("Loading real dataset: %s", datatype)
     x_train,y_train, x_val, y_val = load_adult_short()
 
     datatypes_val = None
 
   elif datatype == 'intrusion':
-    print(f"Loading real dataset: {datatype}")
+    logger.info("Loading real dataset: %s", datatype)
     x_train, y_train, x_val, y_val = load_intrusion()
 
     datatypes_val = None

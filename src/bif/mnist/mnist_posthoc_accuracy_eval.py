@@ -23,6 +23,9 @@ from bif.mnist.mnist_utils import plot_switches, load_two_label_mnist_data, swit
   test_classifier_epoch, make_select_loader, train_classifier, BinarizedMnistDataset
 import os
 from bif.paths import CHECKPOINTS_DIR, DATA_DIR
+from bif.utils.logger import get_logger, setup_logging
+
+logger = get_logger(__name__)
 
 
 class BinarizedTestClassifier(nn.Module):
@@ -79,7 +82,7 @@ def train_test_classifier(label_a, label_b, epochs, lr, lr_decay, data_path=DATA
   classifier = BinarizedTestClassifier().to(device)
   train_classifier(classifier, train_loader, test_loader, epochs, lr, device, lr_decay)
 
-  print('training done - saving model')
+  logger.info("training done - saving model")
   os.makedirs(classifier.model_dir, exist_ok=True)
   pt.save(classifier.state_dict(), os.path.join(classifier.model_dir,f'bin_classifier_a{label_a}_b{label_b}.pt'))
 
@@ -91,12 +94,13 @@ def test_posthoc_acc(label_a, label_b, test_loader, device):
 
 
 def main():
+  setup_logging("bif-mnist-posthoc")
   # for l_b in range(1, 10):
   #   for l_a in range(l_b):
   #     if l_a == 0 and l_b == 6:
-  #       print(f'skipping 0,6 because batchnorm breaks due to train set size')
+  #       logger.info('skipping 0,6 because batchnorm breaks due to train set size')
   #       continue
-  #     print(f'running a{l_a}, b{l_b}')
+  #     logger.info('running a%s, b%s', l_a, l_b)
   #     train_test_classifier(label_a=l_a, label_b=l_b, epochs=30, lr=3e-4, lr_decay=0.9)
   train_test_classifier(label_a=3, label_b=8, epochs=30, lr=3e-4, lr_decay=0.9)
 

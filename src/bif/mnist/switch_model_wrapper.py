@@ -10,10 +10,14 @@ import torch.nn.functional as nnf
 from torch.nn.parameter import Parameter
 from torch.distributions import Gamma
 
+from bif.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
 
 def point_est(phi, x, classifier):
   phi_sum = pt.sum(phi, dim=1)
-  # print(x.shape, phi.shape, phi_sum.shape)
+  # logger.debug("%s", x.shape)
   x_select = x * (phi / phi_sum[:, None])
   return classifier(x_select)  # just batch size
 
@@ -50,7 +54,7 @@ class SwitchWrapper(nn.Module):
     phi = nnf.softplus(self.parameter)
 
     if any(pt.isnan(phi)):
-      print("some Phis are NaN")
+      logger.warning("some Phis are NaN")
     # it looks like too large values are making softplus-transformed values very large and returns NaN.
     # this occurs when optimizing with a large step size (or/and with a high momentum value)
 
@@ -65,7 +69,7 @@ class SwitchWrapper(nn.Module):
 
 # def loss_function(prediction, true_y, S, alpha_0, hidden_dim, how_many_samps, annealing_rate):
 def loss_function(prediction, true_y, phi_cand, alpha_0, n_features, n_data, annealing_rate, KL_reg):
-  print(prediction.shape, true_y.shape)
+  logger.debug("prediction shape: %s, true_y shape: %s", prediction.shape, true_y.shape)
   BCE = nnf.binary_cross_entropy(prediction, true_y, reduction='mean')
 
   if KL_reg:

@@ -16,8 +16,8 @@
 # median_ranks = compute_median_rank(S, k, dataset, datatypes_test_samp)
 # mean_median_ranks = np.mean(median_ranks)
 # tpr, fdr = binary_classification_metrics(S, k, dataset, mini_batch_size, datatypes_test_samp)
-# print("mean median rank", mean_median_ranks)
-# print(f"tpr: {tpr}, fdr: {fdr}")
+# logger.info("mean median rank %s", mean_median_ranks)
+# logger.info("tpr: %s, fdr: %s", tpr, fdr)
 #
 # # 1.5 - xor
 # # 2.67 - orange_skin
@@ -28,6 +28,9 @@
 import numpy as np
 import torch
 
+from bif.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 #######################################
 # evaluation
@@ -171,7 +174,7 @@ def binary_classification_metrics(scores, k, dataset, mini_batch_size, datatype_
 
     # for i in switch_gtfeatures_positions:
     #     if 11 in i:
-    #         print("ll")
+    #         logger.debug("ll")
 
     # gtfeatures_positions_arr=[]
     # for ind, dat in enumerate(gtfeatures_positions):
@@ -187,9 +190,9 @@ def binary_classification_metrics(scores, k, dataset, mini_batch_size, datatype_
     return tpr, fdr, mcc
 
 def onehot(inds, n):
-    print(n)
+    logger.debug("onehot n: %s", n)
     a=np.zeros(n)
-    print(inds)
+    logger.debug("onehot inds: %s", inds)
     a[inds]=1
     return a
 

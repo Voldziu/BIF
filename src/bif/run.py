@@ -10,6 +10,9 @@ import yaml
 from bif.featimp import test_get_switches, test_pruned, test_pruned_syn, train_switches
 from bif.paths import CHECKPOINTS_DIR, OUTPUTS_DIR
 from bif.train_network import get_data, get_net, train as train_network
+from bif.utils.logger import get_logger, setup_logging
+
+logger = get_logger(__name__)
 
 ########################3
 # ARGS
@@ -67,7 +70,7 @@ def get_args():
             if key == args.dataset:
                 for key, value in params.items():
                     setattr(args, key, value)
-        print(f"arguments: {str(args)}")
+        logger.debug("arguments: %s", args)
 
     return args
 
@@ -111,6 +114,7 @@ def write_to_csv(args, accuracy, date):
 
 
 def main():
+    setup_logging("bif")
     torch.set_printoptions(precision=4, sci_mode=False)
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
     (OUTPUTS_DIR / "checkpoints_bif").mkdir(parents=True, exist_ok=True)
@@ -159,7 +163,7 @@ def main():
 
     # load pretrained model g for the switch model
     loaded_model = np.load(saved_model_path, allow_pickle=True)
-    print("Loaded: ", saved_model_path)
+    logger.info("Loaded: %s", saved_model_path)
 
     switch_path = None
     if args.train_switches:
@@ -173,7 +177,7 @@ def main():
     if not args.test_switches:
         return
 
-    print("\nTesting:\n")
+    logger.info("Testing:")
 
     output_num = 4 if args.dataset == "intrusion" else 2
 
@@ -192,7 +196,7 @@ def main():
                 switch_path,
             )
         )
-        print("Got local switches from the importance network")
+        logger.info("Got local switches from the importance network")
         if not args.point_estimate:
             S = torch.mean(S, axis=2)
     else:  # get global switches
@@ -201,14 +205,13 @@ def main():
         else:
             global_switch_path = switch_path
         ts = os.path.getmtime(global_switch_path)
-        print(
-            "switches from: ",
+        logger.info(
+            "switches from: %s, %s",
             global_switch_path,
-            "\n",
             datetime.fromtimestamp(ts, tz=UTC).strftime("%Y-%m-%d %H:%M:%S"),
         )
         S = torch.load(global_switch_path)
-        print(f"Switch global loaded: {S}")
+        logger.debug("Switch global loaded: %s", S)
         inputs_test_samp = torch.Tensor(Xtst)
         datatypes_test_samp_arg = None
 
@@ -223,12 +226,12 @@ def main():
             S, inputs_test_samp, args.ktop_real, saved_model_path, Xtst, ytst, args
         )
 
-    print("Tested on the subset of features chosen for each instance")
+    logger.info("Tested on the subset of features chosen for each instance")
 
     datetime_uni = datetime.now()
     date = datetime_uni.strftime("%d/%m/%y")
     date_time = datetime_uni.strftime("%Y-%m-%d %H:%M:%S")
-    print(date_time)
+    logger.info("%s", date_time)
 
     write_to_csv(args, accuracy, date)
 

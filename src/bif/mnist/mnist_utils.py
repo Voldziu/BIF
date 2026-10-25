@@ -18,6 +18,7 @@ from torch.distributions import Gamma
 # from data.tab_dataloader import load_cervical, load_adult, load_credit
 from torchvision import datasets, transforms
 from bif.paths import DATA_DIR
+from bif.utils.logger import get_logger
 from torch.utils.data import Dataset, DataLoader
 # from switch_model_wrapper import SwitchWrapper, loss_function, MnistNet
 from bif.mnist.switch_model_wrapper import SwitchNetWrapper, BinarizedMnistNet, MnistPatchSelector
@@ -26,6 +27,8 @@ matplotlib.use('Agg')  # to plot without Xserver
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
 from torch.optim.lr_scheduler import StepLR
+
+logger = get_logger(__name__)
 
 
 
@@ -38,7 +41,6 @@ class BinarizedMnistDataset(Dataset):
     ids_a, ids_b = base_data.targets == label_a, base_data.targets == label_b
     smp_a, smp_b = base_data.data[ids_a], base_data.data[ids_b]
     n_a, n_b = smp_a.shape[0], smp_b.shape[0]
-    # print(n_a, n_b)
     tgt_a, tgt_b = base_data.targets[ids_a], base_data.targets[ids_b]
     pert = np.random.permutation(n_a + n_b)
     tgt = np.concatenate([np.zeros(tgt_a.shape), np.ones(tgt_b.shape)])[pert]
@@ -120,7 +122,7 @@ def plot_switches(switch_mat, n_rows, n_cols, save_path):
   # normalize to fit the plot
   switch_mat = switch_mat - np.min(switch_mat, axis=1)[:, None]
   switch_mat = switch_mat / np.max(switch_mat, axis=1)[:, None]
-  print(np.min(switch_mat), np.max(switch_mat))
+  logger.debug("switch_mat min: %s, max: %s", np.min(switch_mat), np.max(switch_mat))
 
   bs = switch_mat.shape[0]
   n_to_fill = n_rows * n_cols - bs
@@ -166,12 +168,11 @@ def test_classifier_epoch(classifier, test_loader, device, epoch=-1):
       test_loss = nnf.binary_cross_entropy_with_logits(pred, y_batch, reduction='sum').item()
       # test_loss = nnf.nll_loss(pred, y_batch, reduction='sum').item()  # sum up batch loss
       class_pred = pt.sigmoid(pred).round()  # get the index of the max log-probability
-      # print(class_pred.shape, y_batch.shape)
       correct += class_pred.eq(y_batch.view_as(class_pred)).sum().item()
 
   test_loss /= len(test_loader.dataset)
 
   accuracy = correct / len(test_loader.dataset)
-  print('Epoch {} Test Loss: {:.4f}, Accuracy: {}/{} ({:.1f}%)'.format(
+  logger.info('Epoch {} Test Loss: {:.4f}, Accuracy: {}/{} ({:.1f}%)'.format(
     epoch, test_loss, correct, len(test_loader.dataset), 100. * accuracy))
   return accuracy

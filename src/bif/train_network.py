@@ -26,6 +26,9 @@ from bif.data.synthetic_data_loader import synthetic_data_loader
 from bif.data.tab_dataloader import load_adult_short, load_credit, load_intrusion
 from bif.models.nn_3hidden import FC, FC_net
 from bif.paths import CHECKPOINTS_DIR, DATA_DIR, EXPERIMENTS_DIR, OUTPUTS_DIR
+from bif.utils.logger import get_logger, setup_logging
+
+logger = get_logger(__name__)
 
 mvnrnd = rn.multivariate_normal
 
@@ -137,7 +140,7 @@ def get_args():
     args = parser.parse_args()
     rnd_num = 0
     rn.seed(rnd_num)
-    print(args)
+    logger.debug("args: %s", args)
     return args
 
 
@@ -271,7 +274,7 @@ def train(args, model, optimizer, criterion, X, Xtst, y, ytst):
         sigma = iter_sigmas[k]
         for repeat_idx in range(num_repeat):
             for epoch in range(args.train_epochs):
-                print("epoch number: ", epoch)
+                logger.info("epoch number: %s", epoch)
                 optimizer.zero_grad()
                 ypred_tr = model(torch.Tensor(X))
                 loss = criterion(ypred_tr, torch.LongTensor(y))
@@ -285,7 +288,7 @@ def train(args, model, optimizer, criterion, X, Xtst, y, ytst):
                 accuracy = np.sum(
                     np.round(y_pred.detach().cpu().numpy().flatten()) == ytst
                 ) / len(ytst)
-                print("test accuracy: ", accuracy)
+                logger.info("test accuracy: %s", accuracy)
 
             LR_model0[repeat_idx] = model.state_dict()
 
@@ -298,17 +301,17 @@ def train(args, model, optimizer, criterion, X, Xtst, y, ytst):
         )
     )
     np.save(saved_model_path, LR_model0)
-    print("Model saved")
+    logger.info("Model saved")
     return saved_model_path
 
 
 def test(args, model, Xtst, ytst, datatypes_tst):
     dataset = args.dataset
     Xtst_means = np.mean(Xtst, 0)
-    print(f"dataset: {args.dataset}")
+    logger.info("dataset: %s", args.dataset)
     # pruning
     if args.prune:
-        print("testing a subset of features")
+        logger.info("testing a subset of features")
         features_num = np.arange(Xtst.shape[1])
 
         # experimental feature
@@ -326,7 +329,7 @@ def test(args, model, Xtst, ytst, datatypes_tst):
         if 1:
             if args.testtype == "global":  # global test
                 global_json_path = DATA_DIR / "rankings" / "global_ranks"
-                print(f"The ranks from the JSON file in {global_json_path}")
+                logger.info("The ranks from the JSON file in %s", global_json_path)
                 with open(global_json_path) as f:
                     data = json.load(f)
                 try:
@@ -337,9 +340,9 @@ def test(args, model, Xtst, ytst, datatypes_tst):
                 # important_features = result
                 important_features = rank[:ktop]
                 unimportant_features = np.delete(features_num, important_features)
-                print("important features: ", important_features, "for met", met)
+                logger.debug("important features: %s for met %s", important_features, met)
                 # pruning global
-                print("pruning global")
+                logger.info("pruning global")
                 test[:, unimportant_features] = Xtst_means[unimportant_features]
                 # test[:, unimportant_features] = 0
 
@@ -347,7 +350,7 @@ def test(args, model, Xtst, ytst, datatypes_tst):
                 k = args.ktop
                 met = args.met  # 1-bif,  2-shap, 3-invase 4-l2x
                 met_names = {0: "bif", 1: "shap", 2: "invase", 3: "l2x", 4: "lime"}
-                print("Method: ", met_names[met])
+                logger.info("Method: %s", met_names[met])
 
                 if args.dataset == "adult_short" and met != 1 and met != 4:
                     dataset = "adult"
@@ -388,10 +391,10 @@ def test(args, model, Xtst, ytst, datatypes_tst):
                         important_features_instance_onehot[i, imp_feat] = 1
 
                 # pruning local
-                print(
-                    f"unimportant features shape: {unimportant_features_instance.shape}"
+                logger.debug(
+                    "unimportant features shape: %s", unimportant_features_instance.shape
                 )
-                print("pruning local")
+                logger.info("pruning local")
                 for i, data in enumerate(test):
                     test[i, unimportant_features_instance[i]] = Xtst_means[
                         unimportant_features_instance[i]
@@ -400,7 +403,7 @@ def test(args, model, Xtst, ytst, datatypes_tst):
             ###########################
             # pruning (both local and global)
             # zeroing values in the input dataset
-            print(f"the shape of test dataset is: {test.shape}")
+            logger.debug("the shape of test dataset is: %s", test.shape)
 
             i = 0  # choose a sample
             mini_batch_size = 2000
@@ -411,7 +414,7 @@ def test(args, model, Xtst, ytst, datatypes_tst):
                     checkpoint_model = np.load(
                         CHECKPOINTS_DIR / file, allow_pickle=True
                     )
-                    print("Loaded original checkpoint: ", file)
+                    logger.info("Loaded original checkpoint: %s", file)
             model.load_state_dict(checkpoint_model[()][0], strict=False)
             # testing the subset of features on a trained model
             y_pred = model(torch.Tensor(test))
@@ -419,7 +422,7 @@ def test(args, model, Xtst, ytst, datatypes_tst):
             accuracy = np.sum(
                 np.round(y_pred.detach().cpu().numpy().flatten()) == ytst
             ) / len(ytst)
-            print("test accuracy: ", accuracy)
+            logger.info("test accuracy: %s", accuracy)
 
             #######################
             # for synthetic we compute mcc
@@ -429,10 +432,11 @@ def test(args, model, Xtst, ytst, datatypes_tst):
                     important_features_instance_onehot.flatten(),
                     datatypes_tst.flatten(),
                 )
-                print("MCC: ", mcc)
+                logger.info("MCC: %s", mcc)
 
 
 def main():
+    setup_logging("bif-train")
     args = get_args()
     (
         X,
@@ -456,47 +460,6 @@ def main():
     # TEST FOR SYNTHETIC DATASETS (GLOBAL AND LOCAL) (TABLE 1)
     elif args.mode == "test":
         test(args, model, Xtst, ytst, datatypes_tst)
-
-    # elif mode=='test':
-    #
-    #     model=np.load('LR_model0.npy') #number of runs x number of features, e.g. [20,14]
-    #
-    #     print(model.shape)
-    #
-    #     rand_perm_nums = np.random.permutation(N_tot)
-    #
-    #     # test data
-    #     Xtst = x_tot[rand_perm_nums[N:], :]
-    #     ytst = y_tot[rand_perm_nums[N:]]
-    #
-    #
-    #     from itertools import combinations
-    #
-    #     s = np.arange(0, model.shape[1])  # list from 0 to 19 as these are the indices of the data tensor
-    #     for r in range(1, model.shape[1]):  # produces the combinations of the elements in s
-    #         results = []
-    #         for combination in list(combinations(s, r)):
-    #             #combination = torch.LongTensor(combination)
-    #
-    #             print("\n")
-    #             print(combination)
-    #
-    #             model_to_test= model[0]
-    #             print(model_to_test)
-    #
-    #             model_to_test_pruned = model_to_test.copy()
-    #             model_to_test_pruned[np.array(combination)]=0
-    #             print(model_to_test_pruned)
-    #             Xtst[:, np.array(combination)] = 0
-    #
-    #             ypred = VIPS_BLR_MA.computeOdds(Xtst, model_to_test_pruned)  # model[0] is one run
-    #
-    #             accuracy = (np.sum(np.round(ypred.flatten()) == ytst) / len(ytst))
-    #             print("Accuracy: ", accuracy)
-    #
-    #             if file_write:
-    #                 with open("combinations/model[0].txt", "a+") as textfile:
-    #                     textfile.write("%s: %.4f\n" % (",".join(str(x) for x in combination), accuracy))
 
 
 if __name__ == "__main__":
