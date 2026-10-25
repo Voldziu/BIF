@@ -27,6 +27,7 @@ from bif.data.tab_dataloader import load_adult_short, load_credit, load_intrusio
 from bif.models.nn_3hidden import FC, FC_net
 from bif.paths import CHECKPOINTS_DIR, DATA_DIR, EXPERIMENTS_DIR, OUTPUTS_DIR
 from bif.utils.logger import get_logger, setup_logging
+from bif.utils.seed import set_seed
 
 logger = get_logger(__name__)
 
@@ -137,6 +138,7 @@ def get_args():
     parser.add_argument("--train_epochs", default=50, type=int)  # 500
     parser.add_argument("--method", default="nn")
     parser.add_argument("--which_net", default="FC")
+    parser.add_argument("--seed", default=None, type=int)
     args = parser.parse_args()
     rnd_num = 0
     rn.seed(rnd_num)
@@ -438,6 +440,7 @@ def test(args, model, Xtst, ytst, datatypes_tst):
 def main():
     setup_logging("bif-train")
     args = get_args()
+    set_seed(args.seed)
     (
         X,
         Xtst,

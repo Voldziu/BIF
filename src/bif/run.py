@@ -11,6 +11,7 @@ from bif.featimp import test_get_switches, test_pruned, test_pruned_syn, train_s
 from bif.paths import CHECKPOINTS_DIR, OUTPUTS_DIR
 from bif.train_network import get_data, get_net, train as train_network
 from bif.utils.logger import get_logger, setup_logging
+from bif.utils.seed import set_seed
 
 logger = get_logger(__name__)
 
@@ -60,6 +61,7 @@ def get_args():
     )  # 0-bif,  1-shap, 2-invase 3-l2x 4-lime
     parser.add_argument("--train_epochs", default=500, type=int)  # 500
     parser.add_argument("--which_net", default="FC")
+    parser.add_argument("--seed", default=None, type=int)
     # parse
     args = parser.parse_args()
 
@@ -115,6 +117,8 @@ def write_to_csv(args, accuracy, date):
 
 def main():
     setup_logging("bif")
+    args = get_args()
+    set_seed(args.seed)
     torch.set_printoptions(precision=4, sci_mode=False)
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
     (OUTPUTS_DIR / "checkpoints_bif").mkdir(parents=True, exist_ok=True)
@@ -122,8 +126,6 @@ def main():
 
     #######################################
     # DATA
-
-    args = get_args()
     (
         X,
         Xtst,

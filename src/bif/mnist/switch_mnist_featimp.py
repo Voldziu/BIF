@@ -24,6 +24,7 @@ from bif.mnist.mnist_utils import plot_switches, load_two_label_mnist_data, swit
   make_select_loader, train_classifier
 from bif.mnist.mnist_posthoc_accuracy_eval import test_posthoc_acc
 from bif.utils.logger import get_logger, setup_logging
+from bif.utils.seed import set_seed
 
 logger = get_logger(__name__)
 
@@ -168,8 +169,7 @@ def do_featimp_exp(ar):
 def main():
   setup_logging("bif-mnist")
   ar = parse_args()
-  pt.manual_seed(ar.seed)
-  np.random.seed(ar.seed)
+  set_seed(ar.seed)
 
   do_featimp_exp(ar)
 
