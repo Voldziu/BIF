@@ -17,6 +17,7 @@ import torch.optim as optim
 from torch.distributions import Gamma
 # from data.tab_dataloader import load_cervical, load_adult, load_credit
 from torchvision import datasets, transforms
+from bif.paths import DATA_DIR
 from torch.utils.data import Dataset, DataLoader
 # from switch_model_wrapper import SwitchWrapper, loss_function, MnistNet
 from bif.mnist.switch_model_wrapper import SwitchNetWrapper, BinarizedMnistNet, MnistPatchSelector
@@ -29,7 +30,7 @@ from torch.optim.lr_scheduler import StepLR
 
 
 class BinarizedMnistDataset(Dataset):
-  def __init__(self, train, label_a=3, label_b=8, data_path='../data', download=True, tgt_type=np.float32):
+  def __init__(self, train, label_a=3, label_b=8, data_path=DATA_DIR, download=True, tgt_type=np.float32):
     super(BinarizedMnistDataset, self).__init__()
     self.train = train
     base_data = datasets.MNIST(data_path, train=train, download=download)
@@ -53,7 +54,7 @@ class BinarizedMnistDataset(Dataset):
   def __getitem__(self, idx):
     return pt.tensor(self.smp[idx]), pt.tensor(self.tgt[idx])
 
-def load_mnist_data(use_cuda, batch_size, test_batch_size, data_path='../data', ):
+def load_mnist_data(use_cuda, batch_size, test_batch_size, data_path=DATA_DIR, ):
   kwargs = {'num_workers': 1, 'pin_memory': True} if use_cuda else {}
   transform = transforms.Compose([transforms.ToTensor()])
   train_data = datasets.MNIST(data_path, train=True, download=True, transform=transform)
@@ -63,7 +64,7 @@ def load_mnist_data(use_cuda, batch_size, test_batch_size, data_path='../data', 
   return train_loader, test_loader
 
 
-def load_two_label_mnist_data(use_cuda, batch_size, test_batch_size, data_path='../data', label_a=3, label_b=8,
+def load_two_label_mnist_data(use_cuda, batch_size, test_batch_size, data_path=DATA_DIR, label_a=3, label_b=8,
                               tgt_type=np.float32):
   # select only samples of labels a and b, then binarize labels as a=0 and b=1
 
@@ -107,7 +108,7 @@ def hard_select_data(data, selection, k=1, baseline_val=0):
   return data_to_select
 
 
-def make_select_loader(x_select, y_select, train, batch_size, use_cuda, data_path='../data'):
+def make_select_loader(x_select, y_select, train, batch_size, use_cuda, data_path=DATA_DIR):
   train_data = BinarizedMnistDataset(train=train, data_path=data_path)
   train_data.smp, train_data.tgt = x_select, y_select.astype(np.float32)
   kwargs = {'num_workers': 1, 'pin_memory': True} if use_cuda else {}

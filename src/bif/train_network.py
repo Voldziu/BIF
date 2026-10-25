@@ -25,78 +25,79 @@ from bif.data.make_synthetic_datasets import generate_data, generate_invase
 from bif.data.synthetic_data_loader import synthetic_data_loader
 from bif.data.tab_dataloader import load_adult_short, load_credit, load_intrusion
 from bif.models.nn_3hidden import FC, FC_net
+from bif.paths import CHECKPOINTS_DIR, DATA_DIR, EXPERIMENTS_DIR, OUTPUTS_DIR
 
 mvnrnd = rn.multivariate_normal
 
 # dataset name -> (generator, generator datatype, save path, whether datatypes are saved)
 SYNTHETIC_GENERATORS = {
-    "xor": (generate_data, "XOR", "../data/synthetic/XOR/dataset_XOR.npy", False),
+    "xor": (generate_data, "XOR", DATA_DIR / "synthetic/XOR/dataset_XOR.npy", False),
     "subtract": (
         generate_data,
         "subtract",
-        "../data/synthetic/subtract/dataset_subtract.npy",
+        DATA_DIR / "synthetic/subtract/dataset_subtract.npy",
         False,
     ),
     "xor_mean5": (
         generate_data,
         "XOR_mean5",
-        "../data/synthetic/XOR/dataset_XOR_mean5.npy",
+        DATA_DIR / "synthetic/XOR/dataset_XOR_mean5.npy",
         False,
     ),
     "orange_skin": (
         generate_data,
         "orange_skin",
-        "../data/synthetic/orange_skin/dataset_orange_skin.npy",
+        DATA_DIR / "synthetic/orange_skin/dataset_orange_skin.npy",
         False,
     ),
     "orange_skin_mean5": (
         generate_data,
         "orange_skin_mean5",
-        "../data/synthetic/orange_skin/dataset_orange_skin_mean5.npy",
+        DATA_DIR / "synthetic/orange_skin/dataset_orange_skin_mean5.npy",
         False,
     ),
     "nonlinear_additive": (
         generate_data,
         "nonlinear_additive",
-        "../data/synthetic/nonlinear_additive/dataset_nonlinear_additive.npy",
+        DATA_DIR / "synthetic/nonlinear_additive/dataset_nonlinear_additive.npy",
         False,
     ),
     # the instance depends on 5 features
     "alternating": (
         generate_data,
         "alternating",
-        "../data/synthetic/alternating/dataset_alternating.npy",
+        DATA_DIR / "synthetic/alternating/dataset_alternating.npy",
         True,
     ),
     # the instant depends only on 1 feature, all other features for all the instances in the dataset are either 1 or 0
     "syn4": (
         generate_invase,
         "syn4",
-        "../data/synthetic/invase/dataset_syn4.npy",
+        DATA_DIR / "synthetic/invase/dataset_syn4.npy",
         True,
     ),
     "syn4_mean5": (
         generate_invase,
         "syn4",
-        "../data/synthetic/invase/dataset_syn4_mean5.npy",
+        DATA_DIR / "synthetic/invase/dataset_syn4_mean5.npy",
         True,
     ),
     "syn5": (
         generate_invase,
         "syn5",
-        "../data/synthetic/invase/dataset_syn5.npy",
+        DATA_DIR / "synthetic/invase/dataset_syn5.npy",
         True,
     ),
     "syn6": (
         generate_invase,
         "syn6",
-        "../data/synthetic/invase/dataset_syn6.npy",
+        DATA_DIR / "synthetic/invase/dataset_syn6.npy",
         True,
     ),
     "total": (
         generate_invase,
         "total",
-        "../data/synthetic/qtip/dataset_total.npy",
+        DATA_DIR / "synthetic/qtip/dataset_total.npy",
         True,
     ),
 }
@@ -145,15 +146,15 @@ def get_data(args, synthetic):
     # GET DATA
 
     def save_dataset(path, dataset):
-        if not os.path.isdir(os.path.split(path)[0]):
-            os.makedirs(os.path.split(path)[0])
+        path.parent.mkdir(parents=True, exist_ok=True)
         np.save(path, dataset)
 
     real_datasets = ["adult_short", "intrusion", "credit"]
     # for synthetic we just return the total data (train and test) and divide later
     # for real ones we have fixed train and test, so we distinguish Xtst (real) and X_test (synth), etc.
     if args.load_dataset and (
-        os.path.isfile(f"'../data/synthetic/{args.dataset}/dataset_{args.dataset}.npy")
+        # the stray leading quote (kept from the original code) makes this check always False
+        os.path.isfile(f"'{DATA_DIR}/synthetic/{args.dataset}/dataset_{args.dataset}.npy")
         or args.dataset in real_datasets
     ):
         if args.dataset in synthetic:
@@ -168,7 +169,7 @@ def get_data(args, synthetic):
                 x_tot = np.concatenate([X_train, X_test])
                 y_tot = np.concatenate([y_train, y_test])
             elif args.dataset == "adult":
-                filename = "adult.p"
+                filename = DATA_DIR / "adult" / "adult.p"
                 with open(filename, "rb") as f:
                     u = pickle._Unpickler(f)
                     u.encoding = "latin1"
@@ -288,13 +289,13 @@ def train(args, model, optimizer, criterion, X, Xtst, y, ytst):
 
             LR_model0[repeat_idx] = model.state_dict()
 
-    if not os.path.isdir("checkpoints"):
-        os.mkdir("checkpoints")
-    saved_model_path = "checkpoints/%s_%s_LR_model0_epochs_%d_acc_%.2f" % (
-        args.dataset,
-        args.method,
-        args.train_epochs,
-        accuracy,
+    CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
+    saved_model_path = str(
+        CHECKPOINTS_DIR
+        / (
+            "%s_%s_LR_model0_epochs_%d_acc_%.2f"
+            % (args.dataset, args.method, args.train_epochs, accuracy)
+        )
     )
     np.save(saved_model_path, LR_model0)
     print("Model saved")
@@ -324,7 +325,7 @@ def test(args, model, Xtst, ytst, datatypes_tst):
 
         if 1:
             if args.testtype == "global":  # global test
-                global_json_path = "rankings/global_ranks"
+                global_json_path = DATA_DIR / "rankings" / "global_ranks"
                 print(f"The ranks from the JSON file in {global_json_path}")
                 with open(global_json_path) as f:
                     data = json.load(f)
@@ -352,15 +353,21 @@ def test(args, model, Xtst, ytst, datatypes_tst):
                     dataset = "adult"
 
                 if met == 0:
-                    dir_ranks = "publish_bif_tab/code/rankings"
+                    dir_ranks = OUTPUTS_DIR / "rankings"
                 elif met == 1:
-                    dir_ranks = "comparison_methods/SHAP/ranks"
+                    dir_ranks = EXPERIMENTS_DIR / "comparison_methods" / "SHAP" / "ranks"
                 elif met == 2:
-                    dir_ranks = "comparison_methods/INVASE/INVASE_custom_datasets/ranks"
+                    dir_ranks = (
+                        EXPERIMENTS_DIR
+                        / "comparison_methods"
+                        / "INVASE"
+                        / "INVASE_custom_datasets"
+                        / "ranks"
+                    )
                 elif met == 3:
-                    dir_ranks = "comparison_methods/L2X/ranks"
+                    dir_ranks = EXPERIMENTS_DIR / "comparison_methods" / "L2X" / "ranks"
                 elif met == 4:
-                    dir_ranks = "comparison_methods/LIME/ranks"
+                    dir_ranks = EXPERIMENTS_DIR / "comparison_methods" / "LIME" / "ranks"
 
                 if met == 2 or met == 3:
                     file = f"instance_featureranks_test_{met_names[met]}_{dataset}_k_{k}.npy"
@@ -369,7 +376,7 @@ def test(args, model, Xtst, ytst, datatypes_tst):
                 if met == 1:
                     file = "shap_" + dataset + ".npy"
 
-                features_rank = np.load(os.path.join("../../", dir_ranks, file))
+                features_rank = np.load(dir_ranks / file)
                 # features_rank = np.flip(features_rank) if met ==4 else features_rank
                 unimportant_features_instance = features_rank[
                     :, k:
@@ -399,10 +406,10 @@ def test(args, model, Xtst, ytst, datatypes_tst):
             mini_batch_size = 2000
             datatypes_test_samp = None
             # loading the trained model on a dataset (credit, adult, intrusion, etc.)
-            for file in os.listdir("checkpoints"):
+            for file in os.listdir(CHECKPOINTS_DIR):
                 if dataset in file:
                     checkpoint_model = np.load(
-                        os.path.join("checkpoints", file), allow_pickle=True
+                        CHECKPOINTS_DIR / file, allow_pickle=True
                     )
                     print("Loaded original checkpoint: ", file)
             model.load_state_dict(checkpoint_model[()][0], strict=False)

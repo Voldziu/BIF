@@ -15,6 +15,7 @@ from torch.utils.data import Dataset, DataLoader
 
 import pickle
 from sklearn.model_selection import train_test_split
+from bif.paths import DATA_DIR
 
 
 
@@ -49,7 +50,7 @@ class ImportedDPClassifier(nn.Module):
 
 
 class AdultDataset(Dataset):
-  def __init__(self, train, data_file='code/adult.p'):
+  def __init__(self, train, data_file=str(DATA_DIR / 'adult' / 'adult.p')):
     super(AdultDataset, self).__init__()
     self.train = train
     self.data_file = data_file
@@ -422,7 +423,7 @@ def do_featimp_exp(ar):
   #                                                       label_a=ar.label_a, label_b=ar.label_b,
   #                                                       tgt_type=np.int64)
   train_loader, test_loader = get_adult_dataloaders(use_cuda, ar.batch_size, ar.test_batch_size,
-                                                    data_file='../../code/adult.p')
+                                                    data_file=str(DATA_DIR / 'adult' / 'adult.p'))
 
   model_parameters = {'lamda': ar.lamda,
                       'actor_h_dim': ar.actor_h_dim,

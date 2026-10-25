@@ -103,7 +103,7 @@ def local_switch_eval(selector, test_loader, label_a, label_b, select_k, device,
       print(f'eval at k = {k}')
       x_ts_select = hard_select_data(x_ts, ts_selection, k=k)
       select_test_loader = make_select_loader(x_ts_select, y_ts, False, test_batch_size, use_cuda)
-      acc = test_posthoc_acc(label_a, label_b, select_test_loader, device, model_path_prefix='')
+      acc = test_posthoc_acc(label_a, label_b, select_test_loader, device)
       accs.append(acc)
     print('accuracies:', accs)
   elif select_k == 'mode':
@@ -111,7 +111,7 @@ def local_switch_eval(selector, test_loader, label_a, label_b, select_k, device,
     # modes =
     # # x_ts_select = hard_select_data(x_ts, ts_selection, k=k)
     # select_test_loader = make_select_loader(x_ts_select, y_ts, False, test_batch_size, use_cuda)
-    # acc = test_posthoc_acc(label_a, label_b, select_test_loader, device, model_path_prefix='')
+    # acc = test_posthoc_acc(label_a, label_b, select_test_loader, device)
     # accs.append(acc)
   else:
     raise ValueError

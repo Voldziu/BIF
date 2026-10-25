@@ -27,6 +27,7 @@ matplotlib.use('Agg')  # to plot without Xserver
 # import matplotlib.cm as cm
 
 from bif.mnist.mnist_posthoc_accuracy_eval import test_posthoc_acc
+from bif.paths import DATA_DIR
 from bif.mnist.mnist_utils import load_two_label_mnist_data, make_select_loader, plot_patch_selection
 
 """Instance-wise Variable Selection (INVASE) module - with baseline
@@ -362,7 +363,7 @@ def do_featimp_exp(ar):
   device = pt.device("cuda" if use_cuda else "cpu")
   # train_loader, test_loader = load_mnist_data(use_cuda, ar.batch_size, ar.test_batch_size)
   train_loader, test_loader = load_two_label_mnist_data(use_cuda, ar.batch_size, ar.test_batch_size,
-                                                        data_path='../../data',
+                                                        data_path=DATA_DIR,
                                                         label_a=ar.label_a, label_b=ar.label_b,
                                                         tgt_type=np.int64)
 
@@ -391,10 +392,10 @@ def do_featimp_exp(ar):
   print('average number of selected patches: ', np.mean(np.sum(ts_selection, axis=1))/16)
   # x_ts_select = hard_select_data(x_ts, ts_selection, k=ar.select_k)
   select_test_loader = make_select_loader(x_ts_select, y_ts, train=False, batch_size=ar.test_batch_size,
-                                          use_cuda=use_cuda, data_path='../../data')
+                                          use_cuda=use_cuda, data_path=DATA_DIR)
   print('testing classifier')
 
-  test_posthoc_acc(ar.label_a, ar.label_b, select_test_loader, device, model_path_prefix='../../code/')
+  test_posthoc_acc(ar.label_a, ar.label_b, select_test_loader, device)
 
 
 def main():

@@ -3,9 +3,10 @@ import os
 import urllib.request
 
 import numpy as np
+from bif.paths import DATA_DIR
 
 BASE_URL = "http://sdgym.s3.amazonaws.com/datasets/"
-DATA_PATH = os.path.join(os.path.dirname(__file__), "data")
+DATA_PATH = DATA_DIR / "sdgym"
 
 
 def _load_json(path):

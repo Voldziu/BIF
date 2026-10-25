@@ -24,13 +24,14 @@ import matplotlib
 matplotlib.use('Agg')  # to plot without Xserver
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
+from bif.paths import DATA_DIR
 
 try:
     from L2X.explain_pytorch import L2XModel
 except ImportError:
   from explain_pytorch import L2XModel
 
-def load_mnist_data(use_cuda, batch_size, test_batch_size, data_path='../data'):
+def load_mnist_data(use_cuda, batch_size, test_batch_size, data_path=DATA_DIR):
   kwargs = {'num_workers': 1, 'pin_memory': True} if use_cuda else {}
   transform = transforms.Compose([transforms.ToTensor()])
   train_data = datasets.MNIST(data_path, train=True, download=True, transform=transform)
@@ -105,7 +106,7 @@ def test_model(model, test_loader, device, selected_label, vis_only_selected, sa
 def L2X(batch_size, selected_label, n_select, n_epochs, learning_rate, use_cuda, skip_training, vis_only_selected):
   # x_train, y_train, x_test, y_test, datatype_val, input_shape = create_data(datatype, n=int(1e6))
   device = pt.device("cuda" if use_cuda else "cpu")
-  train_loader, test_loader = load_mnist_data(use_cuda, batch_size, batch_size, data_path='../../data')
+  train_loader, test_loader = load_mnist_data(use_cuda, batch_size, batch_size, data_path=DATA_DIR)
   st1 = time.time()
   st2 = st1
 

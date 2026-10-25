@@ -53,7 +53,6 @@ import argparse
 import os
 import sys
 from datetime import UTC, datetime
-from pathlib import Path
 
 import numpy as np
 import torch
@@ -65,6 +64,7 @@ from torch.distributions import Gamma
 from bif.evaluation_metrics import binary_classification_metrics, compute_median_rank
 from bif.models.nn_3hidden import FC
 from bif.models.switch_MLP import Model_switchlearning, Modelnn
+from bif.paths import CHECKPOINTS_DIR, OUTPUTS_DIR
 from bif.train_network import get_data
 
 ##################################################3
@@ -75,7 +75,8 @@ def get_args():
     parser = argparse.ArgumentParser()
     # general
     parser.add_argument(
-        "--dataset", default="intrusion"
+        "--dataset",
+        default="intrusion",
     )  # xor, orange_skin, nonlinear_additive, alternating, syn4, syn5, syn6, adult_short, credit, intrusion
     parser.add_argument("--load_dataset", default=1, type=int)
     parser.add_argument("--method", default="nn")
@@ -131,13 +132,14 @@ def loss_function(
                 # for each sample compute the loss with the same true_y, then take the mean of the losses
                 # computing the crossnetropy term of the elbo
                 BCE_mat = torch.zeros(
-                    prediction.shape[1]
+                    prediction.shape[1],
                 )  # contains losses for each sample
                 for ind in torch.arange(0, prediction.shape[1]):  # for each sample
                     # mini_batch x samples x [0,1] and for each sample mini_batch x [0,1]
                     y_pred = prediction[:, ind, :]  # get the prediction
                     BCE_mat[ind] = loss(
-                        y_pred, true_y
+                        y_pred,
+                        true_y,
                     )  # compute the loss for that sample
                 BCE = torch.mean(BCE_mat)  # average the losses
             if kl_term:
@@ -146,14 +148,14 @@ def loss_function(
                     alpha_0 = torch.Tensor([alpha_0])
                     hidden_dim = torch.Tensor([hidden_dim])
                     trm1 = torch.lgamma(torch.sum(phi_cand)) - torch.lgamma(
-                        hidden_dim * alpha_0
+                        hidden_dim * alpha_0,
                     )
                     trm2 = -torch.sum(
-                        torch.lgamma(phi_cand)
+                        torch.lgamma(phi_cand),
                     ) + hidden_dim * torch.lgamma(alpha_0)
                     trm3 = torch.sum(
                         (phi_cand - alpha_0)
-                        * (torch.digamma(phi_cand) - torch.digamma(torch.sum(phi_cand)))
+                        * (torch.digamma(phi_cand) - torch.digamma(torch.sum(phi_cand))),
                     )
                     KLD = trm1 + trm2 + trm3
                     return BCE + annealing_rate * KLD / how_many_samps
@@ -171,10 +173,11 @@ def loss_function(
                     #     KL_mat[i] = trm1 + trm2 + trm3
                     #
                     trm1_mul = torch.lgamma(torch.sum(phi_cand, dim=1)) - torch.lgamma(
-                        hidden_dim * alpha_0
+                        hidden_dim * alpha_0,
                     )
                     trm2_mul = -torch.sum(
-                        torch.lgamma(phi_cand), dim=1
+                        torch.lgamma(phi_cand),
+                        dim=1,
                     ) + hidden_dim * torch.lgamma(alpha_0)
                     trm3_mul = torch.sum(
                         (phi_cand - alpha_0)
@@ -207,14 +210,14 @@ def loss_function(
                 alpha_0 = torch.Tensor([alpha_0])
                 hidden_dim = torch.Tensor([hidden_dim])
                 trm1 = torch.lgamma(torch.sum(phi_cand)) - torch.lgamma(
-                    hidden_dim * alpha_0
+                    hidden_dim * alpha_0,
                 )
                 trm2 = -torch.sum(torch.lgamma(phi_cand)) + hidden_dim * torch.lgamma(
-                    alpha_0
+                    alpha_0,
                 )
                 trm3 = torch.sum(
                     (phi_cand - alpha_0)
-                    * (torch.digamma(phi_cand) - torch.digamma(torch.sum(phi_cand)))
+                    * (torch.digamma(phi_cand) - torch.digamma(torch.sum(phi_cand))),
                 )
                 KLD = trm1 + trm2 + trm3
                 return BCE + +annealing_rate * KLD / how_many_samps
@@ -290,7 +293,10 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
         annealing_steps = float(8000.0 * how_many_epochs)
         beta_func = lambda s: min(s, annealing_steps) / annealing_steps
         yTrain, xTrain, datatypesTrain = shuffle_data(
-            y, X, num_samples_tr, datatypes_tr
+            y,
+            X,
+            num_samples_tr,
+            datatypes_tr,
         )
         # loop over the dataset multiple times
         for epoch in range(how_many_epochs):
@@ -301,13 +307,12 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
                 inputs = xTrain[i * args.batch : (i + 1) * args.batch, :]
                 labels = yTrain[i * args.batch : (i + 1) * args.batch]
                 if args.dataset == "alternating" or "syn" in args.dataset:
-                    datatypes_train_batch = datatypesTrain[
-                        i * args.batch : (i + 1) * args.batch
-                    ]
+                    datatypes_train_batch = datatypesTrain[i * args.batch : (i + 1) * args.batch]
                 optimizer.zero_grad()
                 # run the model
                 outputs, phi_cand, S, prephi, var_phi = model(
-                    torch.Tensor(inputs), args.batch
+                    torch.Tensor(inputs),
+                    args.batch,
                 )  # the example shape 100,10,150
                 # loss
                 labels = torch.squeeze(torch.LongTensor(labels))
@@ -336,7 +341,8 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
                             print("Mean over importance vectors batch: ", S.mean(dim=0))
                         else:
                             print(
-                                "Mean over batch and samples", S.mean(dim=0).mean(dim=1)
+                                "Mean over batch and samples",
+                                S.mean(dim=0).mean(dim=1),
                             )  # batch x feat x samtc
                     else:  # global (no switch nn)
                         print("Global setting:")
@@ -355,7 +361,14 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
             print("running loss is \n", running_loss)
             # if global save the rank
         if not args.switch_nn:
-            switches_path = f"rankings/global/global_{args.dataset}_pointest_{args.point_estimate}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}.pt"
+            switches_path = (
+                OUTPUTS_DIR
+                / "rankings"
+                / "global"
+                / (
+                    f"global_{args.dataset}_pointest_{args.point_estimate}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}.pt"
+                )
+            )
             torch.save(S_global_final, switches_path)
             print(f"Global switch saved to {switches_path}")
 
@@ -384,7 +397,7 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
             mean_of_means += posterior_mean_switch
             # the whole model, switches and network
             switch_model_path = os.path.join(
-                "checkpoints_bif",
+                OUTPUTS_DIR / "checkpoints_bif",
                 f"switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}.pt",
             )
             torch.save(model.state_dict(), switch_model_path)
@@ -392,7 +405,7 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
         else:  # if switch_nn is true testing a single instance
             # the whole model, called switches_path, network to ge switches, too since its necessary for local setting
             switches_path = os.path.join(
-                "checkpoints_bif",
+                OUTPUTS_DIR / "checkpoints_bif",
                 f"switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}_samp_{args.num_Dir_samples}.pt",
             )
             torch.save(model.state_dict(), switches_path)
@@ -424,7 +437,7 @@ def test_get_switches(
     _, num_feat = X_test.shape
     if switch_model_path is None:
         path = os.path.join(
-            "checkpoints_bif",
+            OUTPUTS_DIR / "checkpoints_bif",
             f"switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}_samp_{args.num_Dir_samples}.pt",
         )
     else:
@@ -496,27 +509,28 @@ def test_pruned(S, inputs_test_samp, ktop, model_g, X_test, y_test, args):
         output_num = 2
 
     inputs_test_samp1 = inputs_test_samp.clone()
-    os.makedirs("rankings", exist_ok=True)
-    os.makedirs("rankings/local", exist_ok=True)
-    os.makedirs("rankings/global", exist_ok=True)
+    (OUTPUTS_DIR / "rankings" / "local").mkdir(parents=True, exist_ok=True)
+    (OUTPUTS_DIR / "rankings" / "global").mkdir(parents=True, exist_ok=True)
 
     if args.switch_nn:  # local
         instance_best_features_ascending = np.argsort(S.detach().cpu().numpy(), axis=1)
         instance_unimportant_features = instance_best_features_ascending[
-            :, :-ktop
+            :,
+            :-ktop,
         ]  # (num_test_samples, num_features, num_dirichlet_samples)
     else:  # global
         instance_best_features_ascending = np.argsort(S.detach().cpu().numpy())
         instance_best_features_ascending = instance_best_features_ascending[:-ktop]
         instance_unimportant_features = np.tile(
-            instance_best_features_ascending, (inputs_test_samp1.shape[0], 1)
+            instance_best_features_ascending,
+            (inputs_test_samp1.shape[0], 1),
         )
     print("unimportant features shape", instance_unimportant_features.shape)
 
     # run the test (forward pass) on the subset of features, which were selected, the rest is pruned/zeroed out/ mean
     for i, data in enumerate(inputs_test_samp1):
         inputs_test_samp1[i, instance_unimportant_features[i]] = torch.Tensor(
-            X_test_means[instance_unimportant_features[i]]
+            X_test_means[instance_unimportant_features[i]],
         )
         # inputs_test_samp1[i, instance_unimportant_features[i]] = 0
 
@@ -530,7 +544,7 @@ def test_pruned(S, inputs_test_samp, ktop, model_g, X_test, y_test, args):
     y_pred = torch.argmax(y_pred, dim=1)
 
     accuracy = np.sum(
-        np.round(y_pred.detach().cpu().numpy().flatten()) == y_test
+        np.round(y_pred.detach().cpu().numpy().flatten()) == y_test,
     ) / len(y_test)
     print(f"model g test accuracy top-{ktop} features: ", accuracy)
 
@@ -538,7 +552,13 @@ def test_pruned(S, inputs_test_samp, ktop, model_g, X_test, y_test, args):
 
 
 def test_pruned_syn(
-    S, args, X_test, ytst, datatypes_tst, datatypes_test_samp_arg, synthetic
+    S,
+    args,
+    X_test,
+    ytst,
+    datatypes_tst,
+    datatypes_test_samp_arg,
+    synthetic,
 ):
     k_dic = {
         "xor": 2,
@@ -566,7 +586,12 @@ def test_pruned_syn(
         batch = 2000
 
         tpr, fdr, mcc = binary_classification_metrics(
-            S, k, args.dataset, batch, datatypes_test_samp_arg, args.switch_nn
+            S,
+            k,
+            args.dataset,
+            batch,
+            datatypes_test_samp_arg,
+            args.switch_nn,
         )
         print("mean median rank", mean_median_ranks)
         # print(f"tpr: {tpr}, fdr: {fdr}")
@@ -581,7 +606,12 @@ def test_pruned_syn(
             print(S[0:5])
 
             tpr, fdr, mcc = binary_classification_metrics(
-                S, k, args.dataset, batch, datatypes_test_samp_arg, True
+                S,
+                k,
+                args.dataset,
+                batch,
+                datatypes_test_samp_arg,
+                True,
             )
 
             # print("mean median rank", mean_median_ranks)
@@ -599,9 +629,9 @@ def test_pruned_syn(
 
 def main(args, output_num):
     torch.set_printoptions(precision=4, sci_mode=False)
-    os.makedirs("checkpoints", exist_ok=True)
-    os.makedirs("checkpoints_bif", exist_ok=True)
-    os.makedirs("rankings/global", exist_ok=True)
+    CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
+    (OUTPUTS_DIR / "checkpoints_bif").mkdir(parents=True, exist_ok=True)
+    (OUTPUTS_DIR / "rankings" / "global").mkdir(parents=True, exist_ok=True)
 
     ###########################################33
     # LOAD DATA
@@ -640,20 +670,26 @@ def main(args, output_num):
 
     #####################################
     # load pretrained model g for the switch model
-    for i in os.listdir("checkpoints"):
-        file = os.path.join("checkpoints", i)
-        if args.dataset in file and args.method in file:
+    for i in os.listdir(CHECKPOINTS_DIR):
+        file = os.path.join(CHECKPOINTS_DIR, i)
+        if args.dataset in i and args.method in i:
             loaded_model = np.load(file, allow_pickle=True)
             model_g = file  # assigning here this args.dataset checkpoint bc for loop is going through all the checkpoints incl other datasets
             print("Loaded: ", file)
-    if not os.path.isdir("weights"):
-        os.mkdir("weights")
+    (OUTPUTS_DIR / "weights").mkdir(parents=True, exist_ok=True)
 
     # train mode
     switch_path = None
     if args.train:
         switch_path = train_switches(
-            args, loaded_model, X, X_test, y, ytst, datatypes_tr, datatypes_tst
+            args,
+            loaded_model,
+            X,
+            X_test,
+            y,
+            ytst,
+            datatypes_tr,
+            datatypes_tst,
         )
 
     ####################################3
@@ -682,7 +718,10 @@ def main(args, output_num):
                 S = torch.mean(S, axis=2)
         else:  # get global switches
             S = torch.load(
-                f"rankings/global/global_{args.dataset}_pointest_{args.point_estimate}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}.pt"
+                OUTPUTS_DIR
+                / "rankings"
+                / "global"
+                / f"global_{args.dataset}_pointest_{args.point_estimate}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}.pt",
             )
             print(f"Switch global loaded: {S}")
             # S = S.unsqueeze(0).repeat(X_test.shape[0],1)
@@ -704,11 +743,23 @@ def main(args, output_num):
         ]
         if args.dataset in synthetic:
             accuracy = test_pruned_syn(
-                S, args, X_test, ytst, datatypes_tst, datatypes_test_samp_arg, synthetic
+                S,
+                args,
+                X_test,
+                ytst,
+                datatypes_tst,
+                datatypes_test_samp_arg,
+                synthetic,
             )
         else:
             accuracy = test_pruned(
-                S, inputs_test_samp, args.ktop_real, model_g, X_test, ytst, args
+                S,
+                inputs_test_samp,
+                args.ktop_real,
+                model_g,
+                X_test,
+                ytst,
+                args,
             )
 
         print("Tested on the subset of features chosen for each instance")
@@ -774,7 +825,7 @@ if __name__ == "__main__":
         S_average = np.round(np.mean(Ss, axis=0), 3)
         S_average_nums = np.argsort(S_average)[::-1]
         print(
-            f"tpr mean {np.mean(tprs)}, fdr mean: {np.mean(fdrs)}, tpr std {np.std(tprs)}, fdr_std {np.std(fdrs)}, S_testmean: {S_average}, S_args: {S_average_nums}"
+            f"tpr mean {np.mean(tprs)}, fdr mean: {np.mean(fdrs)}, tpr std {np.std(tprs)}, fdr_std {np.std(fdrs)}, S_testmean: {S_average}, S_args: {S_average_nums}",
         )
         print(",".join([str(a) for a in S_average_nums]))
 
@@ -782,7 +833,7 @@ if __name__ == "__main__":
         print(f"final acc mean {np.mean(tprs)}")
         print(f"final acc std {np.std(tprs)}")
         print(
-            f"dataset {args.dataset}, ktop_real {args.ktop_real} lr {args.lr}, it {args.epochs}, batch {args.batch}"
+            f"dataset {args.dataset}, ktop_real {args.ktop_real} lr {args.lr}, it {args.epochs}, batch {args.batch}",
         )
 
     print("********END\n\n\n")

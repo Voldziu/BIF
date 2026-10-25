@@ -22,13 +22,13 @@ import matplotlib.cm as cm
 from bif.mnist.mnist_utils import plot_switches, load_two_label_mnist_data, switch_select_data, hard_select_data, \
   test_classifier_epoch, make_select_loader, train_classifier, BinarizedMnistDataset
 import os
+from bif.paths import CHECKPOINTS_DIR, DATA_DIR
 
 
 class BinarizedTestClassifier(nn.Module):
-  def __init__(self, d_hid=300, label_a=None, label_b=None, model_path_prefix=''):
+  def __init__(self, d_hid=300, label_a=None, label_b=None):
     super(BinarizedTestClassifier, self).__init__()
-    default_dir = 'models/bin_mnist_classifiers/'
-    self.model_dir = os.path.join(model_path_prefix, default_dir)
+    self.model_dir = CHECKPOINTS_DIR / 'bin_mnist_classifiers'
 
     self.fc1 = nn.Linear(784, d_hid)
     self.fc2 = nn.Linear(d_hid, d_hid)
@@ -60,7 +60,7 @@ class BinarizedTestClassifier(nn.Module):
     self.load_state_dict(pt.load(load_file))
 
 
-def train_test_classifier(label_a, label_b, epochs, lr, lr_decay, data_path='../data',
+def train_test_classifier(label_a, label_b, epochs, lr, lr_decay, data_path=DATA_DIR,
                           batch_size=64, test_batch_size=1000, seed=1):
   assert label_a < label_b  # prevent ordering mixups
   np.random.seed(seed)
@@ -84,8 +84,8 @@ def train_test_classifier(label_a, label_b, epochs, lr, lr_decay, data_path='../
   pt.save(classifier.state_dict(), os.path.join(classifier.model_dir,f'bin_classifier_a{label_a}_b{label_b}.pt'))
 
 
-def test_posthoc_acc(label_a, label_b, test_loader, device, model_path_prefix):
-  classifier = BinarizedTestClassifier(label_a=label_a, label_b=label_b, model_path_prefix=model_path_prefix).to(device)
+def test_posthoc_acc(label_a, label_b, test_loader, device):
+  classifier = BinarizedTestClassifier(label_a=label_a, label_b=label_b).to(device)
   accuracy = test_classifier_epoch(classifier, test_loader, device, epoch=-1)
   return accuracy
 

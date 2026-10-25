@@ -8,6 +8,7 @@ import numpy as np
 import torch
 import yaml
 from bif.featimp import test_get_switches, test_pruned, test_pruned_syn, train_switches
+from bif.paths import CHECKPOINTS_DIR, OUTPUTS_DIR
 from bif.train_network import get_data, get_net, train as train_network
 
 ########################3
@@ -86,22 +87,23 @@ synthetic = [
 ]
 
 checkpoints = {
-    "subtract": "checkpoints/subtract_nn_LR_model0_epochs_500_acc_0.99.npy",
-    "xor": "checkpoints/xor_nn_LR_model0_epochs_500_acc_0.97.npy",
-    "orange_skin": "checkpoints/orange_skin_nn_LR_model0_epochs_500_acc_1.00.npy",
-    "nonlinear_additive": "checkpoints/nonlinear_additive_nn_LR_model0_epochs_500_acc_0.98.npy",
-    "syn4": "checkpoints/syn4_nn_LR_model0_epochs_500_acc_0.65.npy",
-    "syn5": "checkpoints/syn5_nn_LR_model0_epochs_500_acc_0.68.npy",
-    "syn6": "checkpoints/syn6_nn_LR_model0_epochs_500_acc_0.74.npy",
-    "adult_short": "checkpoints/adult_short_nn_LR_model0_epochs_2000_acc_0.84.npy",
-    "credit": "checkpoints/credit_nn_LR_model0_epochs_2000_acc_0.97.npy",
-    "intrusion": "checkpoints/intrusion_nn_LR_model0_epochs_250_acc_0.96.npy",
+    "subtract": str(CHECKPOINTS_DIR / "subtract_nn_LR_model0_epochs_500_acc_0.99.npy"),
+    "xor": str(CHECKPOINTS_DIR / "xor_nn_LR_model0_epochs_500_acc_0.97.npy"),
+    "orange_skin": str(CHECKPOINTS_DIR / "orange_skin_nn_LR_model0_epochs_500_acc_1.00.npy"),
+    "nonlinear_additive": str(CHECKPOINTS_DIR / "nonlinear_additive_nn_LR_model0_epochs_500_acc_0.98.npy"),
+    "syn4": str(CHECKPOINTS_DIR / "syn4_nn_LR_model0_epochs_500_acc_0.65.npy"),
+    "syn5": str(CHECKPOINTS_DIR / "syn5_nn_LR_model0_epochs_500_acc_0.68.npy"),
+    "syn6": str(CHECKPOINTS_DIR / "syn6_nn_LR_model0_epochs_500_acc_0.74.npy"),
+    "adult_short": str(CHECKPOINTS_DIR / "adult_short_nn_LR_model0_epochs_2000_acc_0.84.npy"),
+    "credit": str(CHECKPOINTS_DIR / "credit_nn_LR_model0_epochs_2000_acc_0.97.npy"),
+    "intrusion": str(CHECKPOINTS_DIR / "intrusion_nn_LR_model0_epochs_250_acc_0.96.npy"),
 }
 
 
 def write_to_csv(args, accuracy, date):
-    os.makedirs("results", exist_ok=True)
-    filename = f"results/grad_results_{args.dataset}.csv"
+    results_dir = OUTPUTS_DIR / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    filename = results_dir / f"grad_results_{args.dataset}.csv"
     with open(filename, "a+") as file:
         file.write(
             f"{args.point_estimate}, {args.switch_nn}, {args.kl_term}, {args.alpha}, {args.batch}, {args.epochs}, {args.lr}, {args.num_Dir_samples},-,-,{accuracy},-,{date}\n"
@@ -110,9 +112,9 @@ def write_to_csv(args, accuracy, date):
 
 def main():
     torch.set_printoptions(precision=4, sci_mode=False)
-    os.makedirs("checkpoints", exist_ok=True)
-    os.makedirs("checkpoints_bif", exist_ok=True)
-    os.makedirs("rankings/global", exist_ok=True)
+    CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
+    (OUTPUTS_DIR / "checkpoints_bif").mkdir(parents=True, exist_ok=True)
+    (OUTPUTS_DIR / "rankings" / "global").mkdir(parents=True, exist_ok=True)
 
     #######################################
     # DATA
@@ -195,7 +197,7 @@ def main():
             S = torch.mean(S, axis=2)
     else:  # get global switches
         if switch_path is None:
-            global_switch_path = f"rankings/global/global_{args.dataset}_pointest_{args.point_estimate}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}.pt"
+            global_switch_path = OUTPUTS_DIR / "rankings" / "global" / f"global_{args.dataset}_pointest_{args.point_estimate}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}.pt"
         else:
             global_switch_path = switch_path
         ts = os.path.getmtime(global_switch_path)

@@ -20,6 +20,7 @@ from keras.engine.topology import Layer
 # import json
 import random
 from keras import optimizers
+from bif.paths import DATA_DIR
 
 
 try:
@@ -113,7 +114,7 @@ def shuffle_data(y, x, how_many_samps, datatypes=None):
 def synthetic_data_loader(dataset_name):
 
   sub_dir = 'invase' if dataset_name.startswith('syn') else dataset_name
-  data_file = '../../data/synthetic/' + sub_dir + '/dataset_' + dataset_name + '.npy'
+  data_file = str(DATA_DIR / 'synthetic' / sub_dir / ('dataset_' + dataset_name + '.npy'))
   loaded_dataset = np.load(data_file, allow_pickle=True)
 
   x_tot = loaded_dataset[()]['x']

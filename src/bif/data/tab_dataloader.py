@@ -1,9 +1,6 @@
-import os
-
 # import xgboost
 import pickle
 import socket
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -12,6 +9,7 @@ import pandas as pd
 #     import sdgym
 # else:
 from bif.data import sdgym_like as sdgym
+from bif.paths import DATA_DIR
 
 # cleaned for publishing
 # import xgboost
@@ -113,23 +111,10 @@ def load_covtype():
 
     print("dataset is covtype")
     print(socket.gethostname())
-    if "g0" not in socket.gethostname() and "p0" not in socket.gethostname():
-        train_data = np.load(
-            "/home/kamil/Desktop/Dropbox/Current_research/privacy/DPDR/data/real/covtype/train.npy"
-        )
-        test_data = np.load(
-            "/home/kamil/Desktop/Dropbox/Current_research/privacy/DPDR/data/real/covtype/test.npy"
-        )
-        # we put them together and make a new train/test split in the following
-        data = np.concatenate((train_data, test_data))
-    else:
-        train_data = np.load(
-            "/home/kadamczewski/Dropbox_from/Current_research/privacy/DPDR/data/real/covtype/train.npy"
-        )
-        test_data = np.load(
-            "/home/kadamczewski/Dropbox_from/Current_research/privacy/DPDR/data/real/covtype/test.npy"
-        )
-        data = np.concatenate((train_data, test_data))
+    train_data = np.load(DATA_DIR / "covtype" / "train.npy")
+    test_data = np.load(DATA_DIR / "covtype" / "test.npy")
+    # we put them together and make a new train/test split in the following
+    data = np.concatenate((train_data, test_data))
 
     """ some specifics on this dataset """
     numerical_columns = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
@@ -203,7 +188,7 @@ def load_credit():
     #     print("Please input the creditcard fraud dataset path")
     #     exit()
 
-    data = pd.read_csv("../data/Kaggle_Credit/creditcard.csv")
+    data = pd.read_csv(DATA_DIR / "Kaggle_Credit" / "creditcard.csv")
 
     # if 'kamil' in socket.gethostname():
     #
@@ -304,11 +289,7 @@ def load_adult_short():
 
     # if 'g0' not in socket.gethostname() and 'p0' not in socket.gethostname():
 
-    cwd = Path(__file__).parent.parent
-    pathmain = os.path.join(cwd, "data/adult/")
-
-    filename = "adult.p"
-    with open(os.path.join(pathmain, filename), "rb") as f:
+    with open(DATA_DIR / "adult" / "adult.p", "rb") as f:
         u = pickle._Unpickler(f)
         u.encoding = "latin1"
         data = u.load()

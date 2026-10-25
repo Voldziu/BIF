@@ -1,8 +1,11 @@
 import numpy as np
+from bif.paths import EXPERIMENTS_DIR
 
 
 def main():
-    path_lime = "../../comparison_methods/LIME/ranks/orange_skin_local_ranks.npy"
+    path_lime = (
+        EXPERIMENTS_DIR / "comparison_methods" / "LIME" / "ranks" / "orange_skin_local_ranks.npy"
+    )
     ran = np.load(path_lime)
     ran = np.array(ran)
     print(ran)
