@@ -111,7 +111,7 @@ Mapowanie printów na poziomy:
 
 ## Seed
 
-- Nowy argument `--seed` (domyślnie `None`) w `bif`, `bif-train`, `bif-mnist`.
+- Nowy argument `--seed` (domyślnie `None`) w `bif` i `bif-train`; `bif-mnist` miał już `--seed` z domyślną wartością 5 i zachowuje ją (wyjątek, żeby nie zmieniać dotychczasowej powtarzalności).
 - `None` – zachowanie jak dziś (torch nieseedowany; numpy seedowany wewnątrz generatorów/loaderów jak dotychczas).
 - Podany – `random.seed`, `np.random.seed`, `torch.manual_seed` na początku `main()`.
 - Użyty seed (lub „brak seeda”) logowany na `INFO`.
