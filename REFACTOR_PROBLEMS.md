@@ -38,7 +38,7 @@ Skrypt przeniesiony z `src/bif/` do `experiments/` (to launcher, nie część pa
 - `mnist/switch_mnist_featimp.parse_args`: `--big-classifier` i `--big-selector` to `store_true` z `default=True`, więc zawsze są prawdziwe i gałęzie `BinarizedMnistNet` / `MnistPatchSelector` w `do_featimp_exp` są nieosiągalne z CLI. `local_switch_eval` dla `select_k == "mode"` nic nie robi (`pass`), a zebrane `accs` są tylko logowane, nie zwracane; `train_selector` wypełnia `training_loss_per_epoch`, ale nigdzie go nie używa.
 - `mnist/mnist_posthoc_accuracy_eval.BinarizedTestClassifier.__init__`: `label_a`/`label_b` są `int | None` (ładowanie wag tylko gdy oba podane), a `load_stored_weights` zakłada `int` i porównuje je bez sprawdzenia `None`; wołane wyłącznie z `__init__` po sprawdzeniu, więc w praktyce bezpieczne.
 
-## Narzędzia (odłożone)
+## Narzędzia
 
-- **mypy strict**: wprowadzany stopniowo wg `docs/superpowers/specs/2026-10-26-bif-typing-design.md`; hook mypy w pre-commit działa i przechodzi (konfiguracja w `pyproject.toml`; wszystkie moduły są otypowane, tymczasowa lista wyjątków została usunięta, zostały tylko `ignore_missing_imports` dla `sklearn.*` / `torchvision.*`).
+- **mypy strict**: egzekwowany globalnie (`src/bif` i `tests/`; wprowadzony stopniowo wg `docs/superpowers/specs/2026-10-26-bif-typing-design.md`); hook mypy w pre-commit przechodzi (konfiguracja w `pyproject.toml`; wszystkie moduły są otypowane, tymczasowa lista wyjątków została usunięta, zostały tylko `ignore_missing_imports` dla `sklearn.*` / `torchvision.*`). Pakiet dostarcza `py.typed`.
 - Hooki ruff używają `--force-exclude`: pre-commit przekazuje ścieżki plików jawnie, a bez tej flagi ruff ignorowałby `extend-exclude = ["experiments"]` i lintował/formatował `experiments/`.

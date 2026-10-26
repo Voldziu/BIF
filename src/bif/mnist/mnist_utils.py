@@ -36,7 +36,7 @@ from torch.optim.lr_scheduler import StepLR
 logger = get_logger(__name__)
 
 
-class BinarizedMnistDataset(Dataset):  # type: ignore[type-arg]  # subscripting the base would change runtime code
+class BinarizedMnistDataset(Dataset):  # type: ignore[type-arg]  # base left unsubscripted to keep the diff annotation-only
     def __init__(
         self,
         train: bool,

@@ -28,7 +28,7 @@ Cel: `mypy --strict` czyste w `src/bif` i `tests/`, egzekwowane hookiem pre-comm
 
 - `[tool.mypy]`: `python_version = "3.12"`, `files = ["src/bif", "tests"]`, `exclude = ["experiments"]`, `strict = true` globalnie od początku.
 - Moduły jeszcze nieotypowane dostają tymczasowe poluzowanie w `[[tool.mypy.overrides]]` (lista modułów z wyłączonymi regułami strict). W każdym kroku moduł znika z listy; po ostatnim kroku lista jest usunięta. (Odwrotność „strict per moduł”, bo `strict` nie da się ustawić w override.)
-- Overrides `ignore_missing_imports = true` dla bibliotek bez stubów (`sklearn`, `torchvision`, `scipy`, `matplotlib`, `seaborn`, …); lista końcowa wynika z rzeczywistych błędów `import-untyped`.
+- Override `ignore_missing_imports = true` dla bibliotek bez stubów: ostatecznie tylko `sklearn.*` i `torchvision.*` (reszta ma stuby lub je dostarcza).
 - Hook `mypy` w `.pre-commit-config.yaml`: `pass_filenames: false`, żeby `files` i `exclude` z konfiguracji obowiązywały (pre-commit przekazuje pliki jawnie i omija `exclude`).
 - Stuby i narzędzia do grupy `dev` przez `uv add --dev`.
 

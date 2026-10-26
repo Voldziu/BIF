@@ -23,6 +23,18 @@ from any directory; all paths are resolved relative to the repository, not to th
 - `experiments/` – benchmark methods (`experiments/comparison_methods/`) and trade-off experiments (`trade_offs/`).
 - `tests/` – `uv run pytest` runs a smoke test (xor with `--seed 0` must give mcc 0.3476…; ~30 s).
 
+### Development
+
+```
+uv run mypy                        # strict, enforced globally (src/bif and tests)
+uv run ruff check
+uv run pytest
+uv run pre-commit run --all-files  # ruff + mypy hooks
+```
+
+mypy runs in strict mode with no exceptions besides `ignore_missing_imports` for libraries without
+stubs, and `src/bif` ships a `py.typed` marker.
+
 ## Running the experiments
 
 Common option: `--seed N` (`bif`, `bif-train`, `bif-mnist`) fixes the random seeds.
