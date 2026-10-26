@@ -4,6 +4,8 @@ Test learning feature importance under DP and non-DP models
 
 __author__ = "anon_m&anon_f"
 
+from collections.abc import Callable, Iterator
+
 import torch as pt
 import torch.nn as nn
 import torch.nn.functional as nnf
@@ -15,14 +17,21 @@ from bif.utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-def point_est(phi, x, classifier):
+def point_est(
+    phi: pt.Tensor, x: pt.Tensor, classifier: Callable[[pt.Tensor], pt.Tensor]
+) -> pt.Tensor:
     phi_sum = pt.sum(phi, dim=1)
     # logger.debug("%s", x.shape)
     x_select = x * (phi / phi_sum[:, None])
     return classifier(x_select)  # just batch size
 
 
-def sample_est(phi, x, classifier, n_samples):
+def sample_est(
+    phi: pt.Tensor,
+    x: pt.Tensor,
+    classifier: Callable[[pt.Tensor], pt.Tensor],
+    n_samples: int,
+) -> pt.Tensor:
     concentration_param = phi.view(-1, 1).repeat(1, n_samples)
     beta_param = pt.ones(concentration_param.size())
     # Gamma has two parameters, concentration and beta, all of them are copied to 200,150 matrix
@@ -41,7 +50,13 @@ def sample_est(phi, x, classifier, n_samples):
 
 
 class SwitchWrapper(nn.Module):
-    def __init__(self, trained_model, input_dim, num_samps_for_switch, point_estimate):
+    def __init__(
+        self,
+        trained_model: nn.Module,
+        input_dim: int,
+        num_samps_for_switch: int,
+        point_estimate: bool,
+    ) -> None:
         # def __init__(self, input_dim, hidden_dim):
         super().__init__()
 
@@ -50,7 +65,9 @@ class SwitchWrapper(nn.Module):
         self.num_samps_for_switch = num_samps_for_switch
         self.point_estimate = point_estimate
 
-    def forward(self, x):  # x is mini_batch_size by input_dim
+    def forward(
+        self, x: pt.Tensor
+    ) -> tuple[pt.Tensor, pt.Tensor]:  # x is mini_batch_size by input_dim
 
         phi = nnf.softplus(self.parameter)
 
@@ -60,18 +77,25 @@ class SwitchWrapper(nn.Module):
         # this occurs when optimizing with a large step size (or/and with a high momentum value)
 
         if self.point_estimate:
-            model_out = point_est(phi, x, self.classifier)
+            model_out = point_est(phi, x, self.classifier)  # type: ignore[arg-type]  # see REFACTOR_PROBLEMS.md
 
         else:
-            model_out = sample_est(phi, x, self.classifier, self.num_samps_for_switch)
+            model_out = sample_est(phi, x, self.classifier, self.num_samps_for_switch)  # type: ignore[arg-type]  # see REFACTOR_PROBLEMS.md
 
         return model_out, phi
 
 
 # def loss_function(prediction, true_y, S, alpha_0, hidden_dim, how_many_samps, annealing_rate):
 def loss_function(
-    prediction, true_y, phi_cand, alpha_0, n_features, n_data, annealing_rate, KL_reg
-):
+    prediction: pt.Tensor,
+    true_y: pt.Tensor,
+    phi_cand: pt.Tensor,
+    alpha_0: float | pt.Tensor,  # rebound to a Tensor inside
+    n_features: int,
+    n_data: int,
+    annealing_rate: float,
+    KL_reg: bool,
+) -> pt.Tensor:
     logger.debug("prediction shape: %s, true_y shape: %s", prediction.shape, true_y.shape)
     BCE = nnf.binary_cross_entropy(prediction, true_y, reduction="mean")
 
@@ -93,7 +117,13 @@ def loss_function(
 
 
 class SwitchNetWrapper(nn.Module):
-    def __init__(self, selector, classifier, num_samps_for_switch=10, do_point_estimate=True):
+    def __init__(
+        self,
+        selector: nn.Module,
+        classifier: nn.Module,
+        num_samps_for_switch: int = 10,
+        do_point_estimate: bool = True,
+    ) -> None:
         # def __init__(self, input_dim, hidden_dim):
         super().__init__()
 
@@ -103,7 +133,9 @@ class SwitchNetWrapper(nn.Module):
         self.num_samps_for_switch = num_samps_for_switch
         self.do_point_estimate = do_point_estimate
 
-    def forward(self, x):  # x is mini_batch_size by input_dim
+    def forward(
+        self, x: pt.Tensor
+    ) -> tuple[pt.Tensor, pt.Tensor]:  # x is mini_batch_size by input_dim
 
         phi = nnf.softplus(self.selector(x))
         # assert not any(pt.isnan(phi))
@@ -114,17 +146,17 @@ class SwitchNetWrapper(nn.Module):
             model_out = sample_est(phi, x, self.classifier, self.num_samps_for_switch)
         return model_out, phi
 
-    def selector_params(self):
+    def selector_params(self) -> Iterator[Parameter]:
         return self.selector.parameters()
 
 
 class MnistPatchSelector(nn.Module):
-    def __init__(self, d_hid=300):
+    def __init__(self, d_hid: int = 300) -> None:
         super().__init__()
         self.fc1 = nn.Linear(784, d_hid)
         self.fc2 = nn.Linear(d_hid, 49)
 
-    def forward(self, x):
+    def forward(self, x: pt.Tensor) -> pt.Tensor:
         x = pt.flatten(x, 1)
         x = self.fc1(x)
         x = nnf.relu(x)
@@ -137,7 +169,7 @@ class MnistPatchSelector(nn.Module):
 
 
 class BigMnistPatchSelector(nn.Module):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         d_in = 784
         d_hid = 300
@@ -150,7 +182,7 @@ class BigMnistPatchSelector(nn.Module):
         self.bn2 = nn.BatchNorm1d(d_hid)
         self.fc3 = nn.Linear(d_hid, d_out)
 
-    def forward(self, x):
+    def forward(self, x: pt.Tensor) -> pt.Tensor:
         x = pt.flatten(x, 1)
         x = self.fc1(x)
         x = self.bn1(x)
@@ -167,36 +199,36 @@ class BigMnistPatchSelector(nn.Module):
 
 
 class MnistGlobalPatches(nn.Module):
-    def __init__(self, d_hid=300):
+    def __init__(self, d_hid: int = 300) -> None:
         super().__init__()
         self.param = nn.Parameter(pt.randn(1, 7, 7), requires_grad=True)
 
-    def forward(self, x):
+    def forward(self, x: pt.Tensor) -> pt.Tensor:
         param = self.param.expand(x.shape[0], 7, 7)
         param = pt.repeat_interleave(pt.repeat_interleave(param, 4, dim=1), 4, dim=2)
         return param.view(-1, 784)
 
 
 class LogReg(nn.Module):
-    def __init__(self, d_in, d_out):
+    def __init__(self, d_in: int, d_out: int) -> None:
         super().__init__()
         self.fc = nn.Linear(d_in, d_out, bias=False)
 
-    def forward(self, x_in):
+    def forward(self, x_in: pt.Tensor) -> pt.Tensor:
         return pt.sigmoid(self.fc(x_in))
 
-    def load(self, weight_mat):
+    def load(self, weight_mat: pt.Tensor) -> None:
         self.fc.weight.data = weight_mat
 
 
 class MnistNet(nn.Module):
-    def __init__(self, selected_label=None):
+    def __init__(self, selected_label: int | None = None) -> None:
         super().__init__()
         self.selected_label = selected_label
         self.fc1 = nn.Linear(784, 128)
         self.fc2 = nn.Linear(128, 10)
 
-    def forward(self, x):
+    def forward(self, x: pt.Tensor) -> pt.Tensor:
         x = pt.flatten(x, 1)
         x = self.fc1(x)
         x = nnf.relu(x)
@@ -212,13 +244,13 @@ class MnistNet(nn.Module):
 
 
 class BinarizedMnistNet(nn.Module):
-    def __init__(self, d_hid=300):
+    def __init__(self, d_hid: int = 300) -> None:
         super().__init__()
 
         self.fc1 = nn.Linear(784, d_hid)
         self.fc2 = nn.Linear(d_hid, 1)
 
-    def forward(self, x):
+    def forward(self, x: pt.Tensor) -> pt.Tensor:
         x = pt.flatten(x, 1)
         x = self.fc1(x)
         x = nnf.relu(x)
@@ -228,7 +260,7 @@ class BinarizedMnistNet(nn.Module):
 
 
 class BigBinarizedMnistNet(nn.Module):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         d_in = 784
         d_hid = 300
@@ -241,7 +273,7 @@ class BigBinarizedMnistNet(nn.Module):
         self.bn2 = nn.BatchNorm1d(d_hid)
         self.fc3 = nn.Linear(d_hid, d_out)
 
-    def forward(self, x):
+    def forward(self, x: pt.Tensor) -> pt.Tensor:
         x = self.fc1(x)
         # x = self.bn1(x)
         x = self.act(x)
@@ -254,7 +286,15 @@ class BigBinarizedMnistNet(nn.Module):
 
 
 class Net(nn.Module):
-    def __init__(self, d_in, d_hid, d_out, act="relu", act_out="logsoftmax", use_bn=True):
+    def __init__(
+        self,
+        d_in: int,
+        d_hid: int,
+        d_out: int,
+        act: str = "relu",
+        act_out: str = "logsoftmax",
+        use_bn: bool = True,
+    ) -> None:
         assert act in {"relu", "selu"}
         assert act_out in {"logsoftmax", "sigmoid"}
         super().__init__()
@@ -267,12 +307,12 @@ class Net(nn.Module):
         self.bn2 = nn.BatchNorm1d(d_hid) if use_bn else None
         self.fc3 = nn.Linear(d_hid, d_out)
 
-    def forward(self, x_in):
-        x = self.fc1(x_in)
-        x = self.bn1(x) if self.use_bn else x
+    def forward(self, x_in: pt.Tensor) -> pt.Tensor:
+        x: pt.Tensor = self.fc1(x_in)
+        x = self.bn1(x) if self.use_bn else x  # type: ignore[misc]  # bn1 is None only when use_bn is False
         x = self.act(x)
         x = self.fc2(x)
-        x = self.bn2(x) if self.use_bn else x
+        x = self.bn2(x) if self.use_bn else x  # type: ignore[misc]  # bn2 is None only when use_bn is False
         x = self.act(x)
         x = self.fc3(x)
         x = self.act_out(x)

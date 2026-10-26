@@ -5,6 +5,10 @@ Test learning feature importance under DP and non-DP models
 __author__ = "anon_m"
 
 # from switch_model_wrapper import SwitchWrapper, loss_function, MnistNet
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
 import matplotlib
 import numpy as np
 
@@ -13,6 +17,7 @@ import numpy as np
 # from torch.nn.parameter import Parameter
 # import sys
 import torch as pt
+import torch.nn as nn
 import torch.nn.functional as nnf
 import torch.optim as optim
 from torch.utils.data import DataLoader, Dataset
@@ -31,10 +36,16 @@ from torch.optim.lr_scheduler import StepLR
 logger = get_logger(__name__)
 
 
-class BinarizedMnistDataset(Dataset):
+class BinarizedMnistDataset(Dataset):  # type: ignore[type-arg]  # subscripting the base would change runtime code
     def __init__(
-        self, train, label_a=3, label_b=8, data_path=DATA_DIR, download=True, tgt_type=np.float32
-    ):
+        self,
+        train: bool,
+        label_a: int = 3,
+        label_b: int = 8,
+        data_path: Path = DATA_DIR,
+        download: bool = True,
+        tgt_type: type[np.floating[Any]] = np.float32,
+    ) -> None:
         super().__init__()
         self.train = train
         base_data = datasets.MNIST(data_path, train=train, download=download)
@@ -48,23 +59,23 @@ class BinarizedMnistDataset(Dataset):
         smp = np.concatenate([smp_a, smp_b])[pert]
 
         smp = np.reshape(smp, (-1, 784))
-        self.tgt = tgt.astype(tgt_type)
-        self.smp = smp.astype(np.float32) / 255
+        self.tgt: np.ndarray = tgt.astype(tgt_type)
+        self.smp: np.ndarray = smp.astype(np.float32) / 255
 
-    def __len__(self):
-        return self.tgt.shape[0]
+    def __len__(self) -> int:
+        return self.tgt.shape[0]  # type: ignore[no-any-return]  # ndarray.shape entries are typed Any
 
-    def __getitem__(self, idx):
+    def __getitem__(self, idx: int) -> tuple[pt.Tensor, pt.Tensor]:
         return pt.tensor(self.smp[idx]), pt.tensor(self.tgt[idx])
 
 
 def load_mnist_data(
-    use_cuda,
-    batch_size,
-    test_batch_size,
-    data_path=DATA_DIR,
-):
-    kwargs = {"num_workers": 1, "pin_memory": True} if use_cuda else {}
+    use_cuda: bool,
+    batch_size: int,
+    test_batch_size: int,
+    data_path: Path = DATA_DIR,
+) -> tuple[DataLoader[Any], DataLoader[Any]]:
+    kwargs: dict[str, Any] = {"num_workers": 1, "pin_memory": True} if use_cuda else {}
     transform = transforms.Compose([transforms.ToTensor()])
     train_data = datasets.MNIST(data_path, train=True, download=True, transform=transform)
     train_loader = pt.utils.data.DataLoader(
@@ -78,17 +89,17 @@ def load_mnist_data(
 
 
 def load_two_label_mnist_data(
-    use_cuda,
-    batch_size,
-    test_batch_size,
-    data_path=DATA_DIR,
-    label_a=3,
-    label_b=8,
-    tgt_type=np.float32,
-):
+    use_cuda: bool,
+    batch_size: int,
+    test_batch_size: int,
+    data_path: Path = DATA_DIR,
+    label_a: int = 3,
+    label_b: int = 8,
+    tgt_type: type[np.floating[Any]] = np.float32,
+) -> tuple[DataLoader[tuple[pt.Tensor, pt.Tensor]], DataLoader[tuple[pt.Tensor, pt.Tensor]]]:
     # select only samples of labels a and b, then binarize labels as a=0 and b=1
 
-    kwargs = {"num_workers": 1, "pin_memory": True} if use_cuda else {}
+    kwargs: dict[str, Any] = {"num_workers": 1, "pin_memory": True} if use_cuda else {}
 
     train_data = BinarizedMnistDataset(
         train=True, label_a=label_a, label_b=label_b, data_path=data_path, tgt_type=tgt_type
@@ -102,7 +113,15 @@ def load_two_label_mnist_data(
     return train_loader, test_loader
 
 
-def switch_select_data(selector, loader, device):
+def switch_select_data(
+    selector: Callable[[pt.Tensor], pt.Tensor],
+    loader: DataLoader[tuple[pt.Tensor, pt.Tensor]],
+    device: pt.device,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    x_data: list[np.ndarray]
+    y_data: list[np.ndarray]
+    selection: list[np.ndarray]
+    phis: list[np.ndarray]
     x_data, y_data, selection, phis = [], [], [], []
     with pt.no_grad():
         for x_tr, y_tr in loader:
@@ -120,7 +139,9 @@ def switch_select_data(selector, loader, device):
     )
 
 
-def hard_select_data(data, selection, k=1, baseline_val=0):
+def hard_select_data(
+    data: np.ndarray, selection: np.ndarray, k: int = 1, baseline_val: float = 0
+) -> np.ndarray:
     effective_k = 16 * k
     sorted_selection = np.sort(selection, axis=1)
     threshold_by_sample = sorted_selection[:, -effective_k]
@@ -137,15 +158,22 @@ def hard_select_data(data, selection, k=1, baseline_val=0):
     return data_to_select
 
 
-def make_select_loader(x_select, y_select, train, batch_size, use_cuda, data_path=DATA_DIR):
+def make_select_loader(
+    x_select: np.ndarray,
+    y_select: np.ndarray,
+    train: bool,
+    batch_size: int,
+    use_cuda: bool,
+    data_path: Path = DATA_DIR,
+) -> DataLoader[tuple[pt.Tensor, pt.Tensor]]:
     train_data = BinarizedMnistDataset(train=train, data_path=data_path)
     train_data.smp, train_data.tgt = x_select, y_select.astype(np.float32)
-    kwargs = {"num_workers": 1, "pin_memory": True} if use_cuda else {}
+    kwargs: dict[str, Any] = {"num_workers": 1, "pin_memory": True} if use_cuda else {}
     data_loader = DataLoader(train_data, batch_size=batch_size, shuffle=True, **kwargs)
     return data_loader
 
 
-def plot_switches(switch_mat, n_rows, n_cols, save_path):
+def plot_switches(switch_mat: np.ndarray, n_rows: int, n_cols: int, save_path: str) -> None:
     # normalize to fit the plot
     switch_mat = switch_mat - np.min(switch_mat, axis=1)[:, None]
     switch_mat = switch_mat / np.max(switch_mat, axis=1)[:, None]
@@ -166,11 +194,19 @@ def plot_switches(switch_mat, n_rows, n_cols, save_path):
     plt.imsave(save_path + ".png", mnist_mat_flat, cmap=cm.gray, vmin=0.0, vmax=1.0)
 
 
-def train_classifier(classifier, train_loader, test_loader, epochs, lr, device, lr_decay=None):
+def train_classifier(
+    classifier: nn.Module,
+    train_loader: DataLoader[tuple[pt.Tensor, pt.Tensor]],
+    test_loader: DataLoader[tuple[pt.Tensor, pt.Tensor]],
+    epochs: int,
+    lr: float,
+    device: pt.device,
+    lr_decay: float | None = None,
+) -> float:
     optimizer = optim.Adam(classifier.parameters(), lr=lr)
 
     scheduler = StepLR(optimizer, step_size=1, gamma=lr_decay) if lr_decay is not None else None
-    accuracy = 0
+    accuracy: float = 0
     for epoch in range(epochs):  # loop over the dataset multiple times
         classifier.train()
         for x_batch, y_batch in train_loader:
@@ -179,7 +215,7 @@ def train_classifier(classifier, train_loader, test_loader, epochs, lr, device, 
 
             loss = nnf.binary_cross_entropy_with_logits(classifier(x_batch), y_batch)
             # loss = loss_function(outputs, labels, phi_cand, alpha_0, n_features, n_data, annealing_rate, KL_reg)
-            loss.backward()
+            loss.backward()  # type: ignore[no-untyped-call]  # torch's Tensor.backward is untyped
             optimizer.step()
 
         if scheduler is not None:
@@ -188,10 +224,15 @@ def train_classifier(classifier, train_loader, test_loader, epochs, lr, device, 
     return accuracy
 
 
-def test_classifier_epoch(classifier, test_loader, device, epoch=-1):
+def test_classifier_epoch(
+    classifier: nn.Module,
+    test_loader: DataLoader[tuple[pt.Tensor, pt.Tensor]],
+    device: pt.device,
+    epoch: int = -1,
+) -> float:
     classifier.eval()
-    test_loss = 0
-    correct = 0
+    test_loss: float = 0
+    correct: float = 0
     with pt.no_grad():
         for x_batch, y_batch in test_loader:
             x_batch, y_batch = x_batch.to(device), y_batch.to(device)
@@ -201,10 +242,10 @@ def test_classifier_epoch(classifier, test_loader, device, epoch=-1):
             class_pred = pt.sigmoid(pred).round()  # get the index of the max log-probability
             correct += class_pred.eq(y_batch.view_as(class_pred)).sum().item()
 
-    test_loss /= len(test_loader.dataset)
+    test_loss /= len(test_loader.dataset)  # type: ignore[arg-type]  # torch's Dataset stub has no __len__
 
-    accuracy = correct / len(test_loader.dataset)
+    accuracy: float = correct / len(test_loader.dataset)  # type: ignore[arg-type]  # torch's Dataset stub has no __len__
     logger.info(
-        f"Epoch {epoch} Test Loss: {test_loss:.4f}, Accuracy: {correct}/{len(test_loader.dataset)} ({100.0 * accuracy:.1f}%)"
+        f"Epoch {epoch} Test Loss: {test_loss:.4f}, Accuracy: {correct}/{len(test_loader.dataset)} ({100.0 * accuracy:.1f}%)"  # type: ignore[arg-type]  # torch's Dataset stub has no __len__
     )
     return accuracy

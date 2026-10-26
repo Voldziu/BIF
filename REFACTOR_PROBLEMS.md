@@ -32,6 +32,9 @@ Skrypt przeniesiony z `src/bif/` do `experiments/` (to launcher, nie część pa
 - `featimp.test_pruned_syn`: dla datasetu spoza `synthetic` przy `switch_nn == 0` zmienna `mcc` nie jest zdefiniowana (`UnboundLocalError` przy `return mcc`); wywołujący (`run`, `featimp.main`) wołają tę funkcję tylko dla datasetów syntetycznych, więc ścieżka jest nieosiągalna. Argumenty `X_test`, `ytst`, `datatypes_tst` są nieużywane.
 - `featimp.loss_function`: argumenty `alpha_0` i `hidden_dim` są nadpisywane tensorami (stąd typ `float | Tensor`), `method` jest nieużywany, a `BCE + +annealing_rate * ...` w gałęzi globalnej ma zbędny unarny plus.
 - `featimp.test_get_switches`: `training_local` i `y_test` są nieużywane; `torch.mean(S, axis=2)` (wołane też w `run`) używa numpy-owego aliasu `axis`, który torch akceptuje w runtime, ale nie ma go w sygnaturze.
+- `mnist/switch_model_wrapper.SwitchWrapper.forward`: używa `self.classifier`, które nie jest nigdzie ustawiane (konstruktor zapisuje `self.trained_model`), więc wywołanie rzuca `AttributeError`; klasa nie jest nigdzie używana.
+- `mnist/mnist_utils.test_classifier_epoch`: `test_loss = ... .item()` nadpisuje wartość w każdej iteracji zamiast ją sumować (`+=`), więc logowany `Test Loss` to strata tylko ostatniego batcha (sumowana przez `reduction="sum"`), dzielona przez rozmiar całego zbioru.
+- `mnist/switch_model_wrapper`: `MnistGlobalPatches.__init__` ignoruje `d_hid`; `loss_function` nadpisuje `alpha_0` tensorem (stąd typ `float | Tensor`); `Net.bn1`/`bn2` mają typ `BatchNorm1d | None` (`None` przy `use_bn=False`, wtedy nie są wołane).
 
 ## Narzędzia (odłożone)
 
