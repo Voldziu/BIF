@@ -2,18 +2,13 @@
 
 Znane problemy celowo pozostawione bez rozwiązania podczas refaktoru.
 
-## `feature_hyperparam.py` – przeszukiwanie siatki hiperparametrów
+## `experiments/feature_hyperparam.py` – przeszukiwanie siatki hiperparametrów
 
-[src/bif/feature_hyperparam.py](src/bif/feature_hyperparam.py) (uruchamiany jako `uv run python -m bif.feature_hyperparam`; nie jest entry pointem) po refaktorze tylko importuje się poprawnie i loguje przez `bif.utils.logger`; **nadal nie działa** poza oryginalną maszyną autorów:
+Skrypt przeniesiony z `src/bif/` do `experiments/` (to launcher, nie część pakietu) i naprawiony: zamiast zahardkodowanego interpretera i nieistniejącego `featimp_test.py` woła `sys.executable -m bif.run --load_params 0` z flagami z siatki (`--batch` zamiast dawnego `--mini_batch_size`). Uruchamianie: `uv run python experiments/feature_hyperparam.py --dataset adult_short`.
 
-- uruchamia zahardkodowany interpreter `/home/kadamczewski/miniconda3/bin/python`,
-- wywołuje skrypt `/home/kadamczewski/Dropbox_from/.../publish_qfit/code/featimp_test.py` spoza repo,
-- `featimp_test.py` został usunięty z repo (stara kopia `featimp.py`), więc nie ma lokalnego odpowiednika,
-- siatka przekazuje `--mini_batch_size`, a obecny entry point (`bif.run`) przyjmuje `--batch`,
-- `bif.run` domyślnie ma `--load_params 1`, więc `src/bif/utils/params.yml` nadpisałby `lr`, `epochs` i `batch` z siatki – wywołanie musiałoby dodać `--load_params 0`,
-- `subprocess.call` ignoruje kod wyjścia, więc błąd wywołania nie przerywa pętli (przy nieistniejącym interpreterze `subprocess.call` rzuca `FileNotFoundError`).
-
-Nierozstrzygnięte: czy skrypt przepiąć na `sys.executable -m bif.run` (z `--batch`, `--load_params 0`), przenieść do `experiments/`, czy usunąć.
+- Siatka (48 kombinacji `lr × epochs × batch`) pochodzi z oryginału; nie wiadomo, czy `src/bif/utils/params.yml` został z niej dobrany.
+- `subprocess.call` ignoruje kod wyjścia, więc nieudany przebieg nie przerywa pętli.
+- Nie przeprowadzono pełnego przeszukiwania; tylko zweryfikowano, że wywołanie pojedynczej kombinacji działa.
 
 ## Inne zachowania zostawione bez zmian (kod z papera)
 
