@@ -4,6 +4,9 @@ Test learning feature importance under DP and non-DP models
 
 __author__ = "anon_f"
 
+from pathlib import Path
+from typing import Any
+
 import matplotlib
 import numpy as np
 import torch as pt
@@ -22,7 +25,9 @@ logger = get_logger(__name__)
 
 
 class BinarizedTestClassifier(nn.Module):
-    def __init__(self, d_hid=300, label_a=None, label_b=None):
+    def __init__(
+        self, d_hid: int = 300, label_a: int | None = None, label_b: int | None = None
+    ) -> None:
         super().__init__()
         self.model_dir = CHECKPOINTS_DIR / "bin_mnist_classifiers"
 
@@ -37,7 +42,7 @@ class BinarizedTestClassifier(nn.Module):
         if label_a is not None and label_b is not None:
             self.load_stored_weights()
 
-    def forward(self, x):
+    def forward(self, x: pt.Tensor) -> pt.Tensor:
         x = pt.flatten(x, 1)
         x = self.fc1(x)
         x = self.bn1(x)
@@ -49,8 +54,8 @@ class BinarizedTestClassifier(nn.Module):
         x = x.flatten()
         return x  # assume BCE with logits as loss
 
-    def load_stored_weights(self):
-        assert self.label_a < self.label_b
+    def load_stored_weights(self) -> None:
+        assert self.label_a < self.label_b  # type: ignore[operator]  # labels are Optional; __init__ only calls this when both are set
         assert self.label_a != 0 or self.label_b != 6
         load_file = os.path.join(
             self.model_dir, f"bin_classifier_a{self.label_a}_b{self.label_b}.pt"
@@ -59,16 +64,16 @@ class BinarizedTestClassifier(nn.Module):
 
 
 def train_test_classifier(
-    label_a,
-    label_b,
-    epochs,
-    lr,
-    lr_decay,
-    data_path=DATA_DIR,
-    batch_size=64,
-    test_batch_size=1000,
-    seed=1,
-):
+    label_a: int,
+    label_b: int,
+    epochs: int,
+    lr: float,
+    lr_decay: float,
+    data_path: Path = DATA_DIR,
+    batch_size: int = 64,
+    test_batch_size: int = 1000,
+    seed: int = 1,
+) -> None:
     assert label_a < label_b  # prevent ordering mixups
     np.random.seed(seed)
     pt.manual_seed(seed)
@@ -82,7 +87,7 @@ def train_test_classifier(
 
     use_cuda = pt.cuda.is_available()
     device = pt.device("cuda" if use_cuda else "cpu")
-    kwargs = {"num_workers": 1, "pin_memory": True} if use_cuda else {}
+    kwargs: dict[str, Any] = {"num_workers": 1, "pin_memory": True} if use_cuda else {}
 
     train_loader = DataLoader(train_data, batch_size=batch_size, shuffle=True, **kwargs)
     test_loader = DataLoader(test_data, batch_size=test_batch_size, shuffle=True, **kwargs)
@@ -98,13 +103,18 @@ def train_test_classifier(
     )
 
 
-def test_posthoc_acc(label_a, label_b, test_loader, device):
+def test_posthoc_acc(
+    label_a: int,
+    label_b: int,
+    test_loader: DataLoader[tuple[pt.Tensor, pt.Tensor]],
+    device: pt.device,
+) -> float:
     classifier = BinarizedTestClassifier(label_a=label_a, label_b=label_b).to(device)
     accuracy = test_classifier_epoch(classifier, test_loader, device, epoch=-1)
     return accuracy
 
 
-def main():
+def main() -> None:
     # for l_b in range(1, 10):
     #   for l_a in range(l_b):
     #     if l_a == 0 and l_b == 6:

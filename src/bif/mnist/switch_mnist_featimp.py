@@ -14,8 +14,10 @@ import numpy as np
 # from torch.nn.parameter import Parameter
 # import sys
 import torch as pt
+import torch.nn as nn
 import torch.nn.functional as nnf
 import torch.optim as optim
+from torch.utils.data import DataLoader
 
 # from data.tab_dataloader import load_cervical, load_adult, load_credit
 # from switch_model_wrapper import SwitchWrapper, loss_function, MnistNet
@@ -75,7 +77,13 @@ logger = get_logger(__name__)
 #   # save_file = f'weights/{ar.dataset}_switch_posterior_mean'
 
 
-def train_selector(model, train_loader, epochs, lr, device):
+def train_selector(
+    model: SwitchNetWrapper,
+    train_loader: DataLoader[tuple[pt.Tensor, pt.Tensor]],
+    epochs: int,
+    lr: float,
+    device: pt.device,
+) -> None:
     # , point_estimate, n_switch_samples, alpha_0, n_features, n_data, KL_reg):
     optimizer = optim.Adam(model.selector_params(), lr=lr)
     training_loss_per_epoch = np.zeros(epochs)
@@ -99,7 +107,7 @@ def train_selector(model, train_loader, epochs, lr, device):
 
             loss = nnf.binary_cross_entropy_with_logits(outputs, y_batch)
             # loss = loss_function(outputs, labels, phi_cand, alpha_0, n_features, n_data, annealing_rate, KL_reg)
-            loss.backward()
+            loss.backward()  # type: ignore[no-untyped-call]  # torch's Tensor.backward is untyped
             optimizer.step()
 
             # print statistics
@@ -111,10 +119,17 @@ def train_selector(model, train_loader, epochs, lr, device):
 
 
 def local_switch_eval(
-    selector, test_loader, label_a, label_b, select_k, device, use_cuda, test_batch_size
-):
+    selector: nn.Module,
+    test_loader: DataLoader[tuple[pt.Tensor, pt.Tensor]],
+    label_a: int,
+    label_b: int,
+    select_k: str,
+    device: pt.device,
+    use_cuda: bool,
+    test_batch_size: int,
+) -> None:
     x_ts, y_ts, ts_selection, _phis = switch_select_data(selector, test_loader, device)
-    accs = []
+    accs: list[float] = []
 
     if "," in select_k:
         selected_ks = [int(k) for k in select_k.split(",")]
@@ -138,7 +153,7 @@ def local_switch_eval(
         raise ValueError
 
 
-def parse_args():
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--test-batch-size", type=int, default=1000)
@@ -160,7 +175,7 @@ def parse_args():
     return parser.parse_args()
 
 
-def do_featimp_exp(ar):
+def do_featimp_exp(ar: argparse.Namespace) -> None:
     use_cuda = not ar.no_cuda and pt.cuda.is_available()
     device = pt.device("cuda" if use_cuda else "cpu")
     # train_loader, test_loader = load_mnist_data(use_cuda, ar.batch_size, ar.test_batch_size)
@@ -198,7 +213,7 @@ def do_featimp_exp(ar):
     )
 
 
-def main():
+def main() -> None:
     ar = parse_args()
     set_seed(ar.seed)
 

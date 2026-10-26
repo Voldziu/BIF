@@ -35,8 +35,10 @@ Skrypt przeniesiony z `src/bif/` do `experiments/` (to launcher, nie część pa
 - `mnist/switch_model_wrapper.SwitchWrapper.forward`: używa `self.classifier`, które nie jest nigdzie ustawiane (konstruktor zapisuje `self.trained_model`), więc wywołanie rzuca `AttributeError`; klasa nie jest nigdzie używana.
 - `mnist/mnist_utils.test_classifier_epoch`: `test_loss = ... .item()` nadpisuje wartość w każdej iteracji zamiast ją sumować (`+=`), więc logowany `Test Loss` to strata tylko ostatniego batcha (sumowana przez `reduction="sum"`), dzielona przez rozmiar całego zbioru.
 - `mnist/switch_model_wrapper`: `MnistGlobalPatches.__init__` ignoruje `d_hid`; `loss_function` nadpisuje `alpha_0` tensorem (stąd typ `float | Tensor`); `Net.bn1`/`bn2` mają typ `BatchNorm1d | None` (`None` przy `use_bn=False`, wtedy nie są wołane).
+- `mnist/switch_mnist_featimp.parse_args`: `--big-classifier` i `--big-selector` to `store_true` z `default=True`, więc zawsze są prawdziwe i gałęzie `BinarizedMnistNet` / `MnistPatchSelector` w `do_featimp_exp` są nieosiągalne z CLI. `local_switch_eval` dla `select_k == "mode"` nic nie robi (`pass`), a zebrane `accs` są tylko logowane, nie zwracane; `train_selector` wypełnia `training_loss_per_epoch`, ale nigdzie go nie używa.
+- `mnist/mnist_posthoc_accuracy_eval.BinarizedTestClassifier.__init__`: `label_a`/`label_b` są `int | None` (ładowanie wag tylko gdy oba podane), a `load_stored_weights` zakłada `int` i porównuje je bez sprawdzenia `None`; wołane wyłącznie z `__init__` po sprawdzeniu, więc w praktyce bezpieczne.
 
 ## Narzędzia (odłożone)
 
-- **mypy strict**: wprowadzany stopniowo wg `docs/superpowers/specs/2026-10-26-bif-typing-design.md`; hook mypy w pre-commit działa i przechodzi (konfiguracja w `pyproject.toml`, tymczasowa lista wyjątków w `[[tool.mypy.overrides]]` kurczy się z każdym krokiem).
+- **mypy strict**: wprowadzany stopniowo wg `docs/superpowers/specs/2026-10-26-bif-typing-design.md`; hook mypy w pre-commit działa i przechodzi (konfiguracja w `pyproject.toml`; wszystkie moduły są otypowane, tymczasowa lista wyjątków została usunięta, zostały tylko `ignore_missing_imports` dla `sklearn.*` / `torchvision.*`).
 - Hooki ruff używają `--force-exclude`: pre-commit przekazuje ścieżki plików jawnie, a bez tej flagi ruff ignorowałby `extend-exclude = ["experiments"]` i lintował/formatował `experiments/`.

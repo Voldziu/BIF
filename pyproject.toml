@@ -53,18 +53,3 @@ strict = true
 [[tool.mypy.overrides]]
 module = ["sklearn.*", "torchvision.*"]
 ignore_missing_imports = true
-
-# TEMPORARY: remove modules from this list as they get typed
-[[tool.mypy.overrides]]
-module = [
-    "bif.mnist.mnist_posthoc_accuracy_eval",
-    "bif.mnist.switch_mnist_featimp",
-]
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
-disallow_untyped_calls = false
-disallow_untyped_decorators = false
-disallow_any_generics = false
-disallow_subclassing_any = false
-check_untyped_defs = false
-warn_return_any = false
