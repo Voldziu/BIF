@@ -24,7 +24,3 @@ Skrypt przeniesiony z `src/bif/` do `experiments/` (to launcher, nie część pa
 
 - **mypy strict**: docelowo `strict = true`, ale w tym refaktorze nie zmieniano konfiguracji mypy ani nie typowano kodu. Hook `mypy` w `.pre-commit-config.yaml` obecnie **kończy się błędem** (zweryfikowane `uv run pre-commit run --all-files`): brak stubów (`sklearn`, `torchvision`, `pandas`, `seaborn`, `tensorflow`) i niedostępne moduły (`keras`, `IPython`, `sdgym`) – mypy nie ma osobnej konfiguracji ani wykluczenia `experiments/`, więc sprawdza też te skrypty. Hooki ruff przechodzą. Konfiguracja mypy i typowanie to osobny etap.
 - Hooki ruff używają `--force-exclude`: pre-commit przekazuje ścieżki plików jawnie, a bez tej flagi ruff ignorowałby `extend-exclude = ["experiments"]` i lintował/formatował `experiments/`.
-
-## Pozostałości po starym układzie
-
-- Nieśledzony katalog `publish_bif_tab/` zawiera już tylko stare, ignorowane przez git wyjścia (`results/*.csv`, `rankings/global/*.pt`, `checkpoints_bif/*.pt`), które kolidują nazwami z plikami w `outputs/` – nie usuwano ich ani nie nadpisywano; można je skasować ręcznie po sprawdzeniu.

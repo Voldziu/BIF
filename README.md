@@ -21,6 +21,7 @@ from any directory; all paths are resolved relative to the repository, not to th
 - `outputs/` – everything the code produces (ignored by git): `checkpoints_bif/`, `rankings/`,
   `results/` and `logs/` (`logs/bif.log`, all runs appended; the console shows the `INFO` level).
 - `experiments/` – benchmark methods (`experiments/comparison_methods/`) and trade-off experiments (`trade_offs/`).
+- `tests/` – `uv run pytest` runs a smoke test (xor with `--seed 0` must give mcc 0.3476…; ~30 s).
 
 ## Running the experiments
 
