@@ -20,6 +20,15 @@ Skrypt przeniesiony z `src/bif/` do `experiments/` (to launcher, nie część pa
 - `experiments/`: poza tabelą mapowania ścieżek skrypty nadal używają ścieżek względnych do swojego katalogu (`ranks/`, `../../code/Trade_offs/...`, `../../code/plots/patch_plots`, `adult.p` w `trade_offs/`); są wykluczone z ruff, a importy `publish_bif_tab.*` zmieniono na `bif.*` bez dalszego refaktoru (TF1/keras/backpack).
 - Katalogi `experiments/comparison_methods/<M>/ranks` nie są w repo (generowane przez skrypty metod); `bif-train --mode test` dla `--met 1..4` wymaga ich wcześniejszego wygenerowania.
 
+## Znalezione podczas typowania (niezmienione, kod z papera)
+
+- `evaluation_metrics.binary_classification_metrics`: gałąź `dataset == "alternating"` nie definiuje `onehots_arr` / `onehots_arr_gt`, więc wywołanie `matthews_corrcoef(...)` na końcu rzuca `UnboundLocalError`; to samo dla datasetu spoza gałęzi xor/orange_skin/nonlinear_additive/subtract/syn. Ponadto `tpr, fdr` są zawsze `0, 0` (obliczenie `get_tpr` jest zakomentowane), a parametr `instancewise` jest nieużywany.
+- `evaluation_metrics.create_rank`: wynik losowej permutacji (`rank = permutated_rank[...]`) jest od razu nadpisywany przez `rank = np.argsort(score)[::-1]`; permutacja tylko zużywa RNG. Gałąź `type(rank).__module__ == "torch"` jest martwa (`rank` to zawsze `np.ndarray`).
+- `evaluation_metrics.compute_median_rank`: dla nieobsługiwanego datasetu zwraca `-1` (int) zamiast tablicy, więc typ zwracany to `np.ndarray | int`.
+- `models/switch_MLP.py`: w `Modelnn.forward` `Sstack` jest niezdefiniowane, gdy `torch.sum(gamma_samps, 0) == 0` (potem `NameError`); w `ThreeNet.forward` przy `point_estimate` fałszywym `S` i `output` nie są zdefiniowane (`UnboundLocalError`); w `Model_switchlearning.forward` gałąź `compute_loop` (zawsze `False`) ma ten sam problem z `Sstack`.
+- `models/nn_3hidden.FC_net`: dla `which_norm` spoza `batch_norm`/`weight_norm`/`spectral_norm` atrybut `self.which_norm` nie istnieje (`AttributeError` w `forward`).
+- Typy `point_estimate` to `int` (argparse `type=int`), nie `bool`; `datatype_val` i `ranks` w `evaluation_metrics` są `Any` (zależnie od datasetu mogą to być `None`/`str` sentinel/`np.ndarray`).
+
 ## Narzędzia (odłożone)
 
 - **mypy strict**: wprowadzany stopniowo wg `docs/superpowers/specs/2026-10-26-bif-typing-design.md`; hook mypy w pre-commit działa i przechodzi (konfiguracja w `pyproject.toml`, tymczasowa lista wyjątków w `[[tool.mypy.overrides]]` kurczy się z każdym krokiem).

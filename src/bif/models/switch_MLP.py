@@ -12,12 +12,12 @@ logger = get_logger(__name__)
 class Modelnn(nn.Module):
     def __init__(
         self,
-        input_num,
-        output_num,
-        num_samps_for_switch,
-        mini_batch_size,
-        point_estimate,
-    ):
+        input_num: int,
+        output_num: int,
+        num_samps_for_switch: int,
+        mini_batch_size: int,
+        point_estimate: int,
+    ) -> None:
         # def __init__(self, input_dim, hidden_dim):
         super().__init__()
 
@@ -36,13 +36,19 @@ class Modelnn(nn.Module):
 
         self.point_estimate = point_estimate
 
-    def switch_func_fc(self, output, SstackT):
+    def switch_func_fc(
+        self, output: torch.Tensor, SstackT: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         # output is (100,10,24,24), we want to have 100,150,10,24,24, I guess
         output = torch.einsum("ij, mj -> imj", (SstackT, output))  # samples, batchsize, dimension
         output = output.reshape(output.shape[0] * output.shape[1], output.shape[2])
         return output, SstackT
 
-    def forward(self, x, mini_batch_size):  # x is mini_batch_size by input_dim
+    def forward(
+        self, x: torch.Tensor, mini_batch_size: int
+    ) -> tuple[
+        torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor
+    ]:  # x is mini_batch_size by input_dim
         pre_phi = self.parameter
         phi = F.softplus(self.parameter)
         if any(torch.isnan(phi)):
@@ -130,12 +136,12 @@ class Modelnn(nn.Module):
 class Model_switchlearning(nn.Module):
     def __init__(
         self,
-        input_num,
-        output_num,
-        num_samps_for_switch,
-        mini_batch_size,
-        point_estimate,
-    ):
+        input_num: int,
+        output_num: int,
+        num_samps_for_switch: int,
+        mini_batch_size: int,
+        point_estimate: int,
+    ) -> None:
         # def __init__(self, input_dim, hidden_dim):
         super().__init__()
         # local importance net
@@ -169,7 +175,11 @@ class Model_switchlearning(nn.Module):
     #
     #     return output, SstackT
 
-    def forward(self, x, mini_batch_size):  # x is mini_batch_size by input_dim
+    def forward(
+        self, x: torch.Tensor, mini_batch_size: int
+    ) -> tuple[
+        torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, None
+    ]:  # x is mini_batch_size by input_dim
         output = self.phi_fc1(x)
         # output = nn.functional.relu(self.phi_fc1(x))
         output = self.fc1_bn1(output)
@@ -277,15 +287,15 @@ class Model_switchlearning(nn.Module):
 class ThreeNet(nn.Module):
     def __init__(
         self,
-        baseline_net,
-        classifier_net,
-        switch_net,
-        input_num,
-        output_num,
-        num_samps_for_switch,
-        mini_batch_size,
-        point_estimate,
-    ):
+        baseline_net: nn.Module,
+        classifier_net: nn.Module,
+        switch_net: nn.Module,
+        input_num: int,
+        output_num: int,
+        num_samps_for_switch: int,
+        mini_batch_size: int,
+        point_estimate: int,
+    ) -> None:
         # def __init__(self, input_dim, hidden_dim):
         super().__init__()
 
@@ -305,7 +315,11 @@ class ThreeNet(nn.Module):
     #
     #     return output, SstackT
 
-    def forward(self, x, mini_batch_size):  # x is mini_batch_size by input_dim
+    def forward(
+        self, x: torch.Tensor, mini_batch_size: int
+    ) -> tuple[
+        torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor
+    ]:  # x is mini_batch_size by input_dim
         baseline_net_output = self.trained_model(x)
 
         pre_phi = self.switch_net(x)

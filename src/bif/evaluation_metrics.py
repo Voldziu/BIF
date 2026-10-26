@@ -24,6 +24,8 @@
 # # 2.56 - nonlinear_additive
 # # 2.88/ 3.5 - alternating
 
+from typing import Any
+
 import numpy as np
 import torch
 from sklearn.metrics import matthews_corrcoef
@@ -36,7 +38,7 @@ logger = get_logger(__name__)
 # evaluation
 
 
-def create_rank(scores, k):
+def create_rank(scores: torch.Tensor | np.ndarray, k: int) -> np.ndarray:
     # scores (100000, 10) #k - number opf ground truth relevant features, e.g. 2 or 4
     """
     Compute rank of each feature based on weight.
@@ -52,7 +54,7 @@ def create_rank(scores, k):
         idx = np.random.permutation(d)
         permutated_weights = score[idx]
         permutated_rank = (-permutated_weights).argsort().argsort() + 1
-        rank = permutated_rank[np.argsort(idx)]
+        rank: Any = permutated_rank[np.argsort(idx)]
 
         rank = np.argsort(score)[::-1]
 
@@ -67,19 +69,21 @@ def create_rank(scores, k):
 ##sklearn.metrics.matthews_corrcoef(y_true, y_pred, *, sample_weight=None)[source]¶
 
 
-def get_mmc(arr1, arr2):
-    mcc = matthews_corrcoef(np.sort(arr1).flatten(), np.sort(arr2).flatten())  # 2000,2 - 4000,
+def get_mmc(arr1: np.ndarray, arr2: np.ndarray) -> float:
+    mcc: float = matthews_corrcoef(
+        np.sort(arr1).flatten(), np.sort(arr2).flatten()
+    )  # 2000,2 - 4000,
     # arr1 is [1,2], [1,2] [1,2], etc.
     # arr2 is [1,2], [1,2] [1,2]
     return mcc
 
 
-def get_tpr(arr1, arr2):
-    def intersection(lst1, lst2):
+def get_tpr(arr1: np.ndarray, arr2: np.ndarray) -> tuple[float, float]:
+    def intersection(lst1: np.ndarray, lst2: np.ndarray) -> list[Any]:
         lst3 = [value for value in lst1 if value in lst2]
         return lst3
 
-    def difference(arr1, arr2):
+    def difference(arr1: np.ndarray, arr2: np.ndarray) -> list[Any]:
         diff = list(set(arr2) - set(arr1))
         return diff
 
@@ -110,8 +114,14 @@ gtfeatures - features that generated the label, e.g. for alternating it is 1,2,3
 
 
 def binary_classification_metrics(
-    scores, k, dataset, mini_batch_size, datatype_val=None, instancewise=False, ranks="None"
-):
+    scores: torch.Tensor | np.ndarray,
+    k: int,
+    dataset: str,
+    mini_batch_size: int,
+    datatype_val: Any = None,
+    instancewise: bool = False,
+    ranks: Any = "None",
+) -> tuple[float, float, float]:
     if torch.is_tensor(scores):
         scores = scores.detach().cpu().numpy()
     tpr, fdr = 0, 0
@@ -126,7 +136,7 @@ def binary_classification_metrics(
         or "subtract" in dataset
     ):
         # gt features positiions
-        gtfeatures_positions = np.tile(np.arange(k), (mini_batch_size, 1))
+        gtfeatures_positions: Any = np.tile(np.arange(k), (mini_batch_size, 1))
         onehots_arr_gt = np.zeros_like(scores)
         for i, elem in enumerate(onehots_arr_gt):
             elem[gtfeatures_positions[i]] = 1
@@ -191,12 +201,12 @@ def binary_classification_metrics(
     #     switch_gtfeatures_positions_arr.append(onehot(dat, 11))
 
     # mcc = matthews_corrcoef(np.array(gtfeatures_positions_arr).flatten(), np.array(switch_gtfeatures_positions_arr).flatten())
-    mcc = matthews_corrcoef(onehots_arr.flatten(), onehots_arr_gt.flatten())
+    mcc: float = matthews_corrcoef(onehots_arr.flatten(), onehots_arr_gt.flatten())
 
     return tpr, fdr, mcc
 
 
-def onehot(inds, n):
+def onehot(inds: np.ndarray | list[int], n: int) -> np.ndarray:
     logger.debug("onehot n: %s", n)
     a = np.zeros(n)
     logger.debug("onehot inds: %s", inds)
@@ -204,10 +214,12 @@ def onehot(inds, n):
     return a
 
 
-def compute_median_rank(scores, k, dataset, datatype_val=None):
+def compute_median_rank(
+    scores: torch.Tensor | np.ndarray, k: int, dataset: str, datatype_val: Any = None
+) -> np.ndarray | int:
     ranks = create_rank(scores, k) + 1
     if dataset == "xor" or dataset == "orange_skin" or dataset == "nonlinear_additive":
-        median_ranks = np.median(ranks[:, :k], axis=1)
+        median_ranks: np.ndarray | int = np.median(ranks[:, :k], axis=1)
     elif dataset == "alternating":
         datatype_val = datatype_val[: len(scores)]
         # [datatype_val == 'orange_skin', :] is 1 for orange skin in ranks 1st dim, and 0 otherwise

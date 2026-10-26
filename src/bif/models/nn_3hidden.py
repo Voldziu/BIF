@@ -1,8 +1,9 @@
+import torch
 import torch.nn as nn
 
 
 class FC(nn.Module):
-    def __init__(self, input_num, output_num):
+    def __init__(self, input_num: int, output_num: int) -> None:
         super().__init__()
 
         # change 200 to hidden_dim
@@ -14,9 +15,9 @@ class FC(nn.Module):
         self.bn1 = nn.BatchNorm1d(200)
         self.bn2 = nn.BatchNorm1d(200)
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
 
-        output = self.fc1(x)
+        output: torch.Tensor = self.fc1(x)
         output = self.bn1(output)
         output = nn.functional.relu(self.fc2(output))
         output = self.bn2(output)
@@ -26,7 +27,7 @@ class FC(nn.Module):
 
 
 class FC_net(nn.Module):
-    def __init__(self, input_num, output_num, hidden_dim, which_norm):
+    def __init__(self, input_num: int, output_num: int, hidden_dim: int, which_norm: str) -> None:
         super().__init__()
 
         # change 200 to hidden_dim
@@ -47,10 +48,10 @@ class FC_net(nn.Module):
             self.fc1 = nn.utils.spectral_norm(nn.Linear(input_num, hidden_dim), name="weight")
             self.fc2 = nn.utils.spectral_norm(nn.Linear(hidden_dim, hidden_dim), name="weight")
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
 
         if self.which_norm == "batch_norm":
-            output = self.fc1(x)
+            output: torch.Tensor = self.fc1(x)
             output = self.bn1(output)
             output = self.relu(self.fc2(output))
             output = self.bn2(output)

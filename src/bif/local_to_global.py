@@ -6,7 +6,7 @@ from bif.utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-def main():
+def main() -> None:
     path_lime = (
         EXPERIMENTS_DIR / "comparison_methods" / "LIME" / "ranks" / "orange_skin_local_ranks.npy"
     )
