@@ -23,7 +23,6 @@ import numpy as np
 import torch as pt
 import sys
 
-sys.path.append("/home/kamil/Dropbox/Current_research/featimp_dp")
 from comparison_methods.INVASE.data_generation import generate_dataset
 from comparison_methods.INVASE.INVASE_custom_datasets.invase_pytorch import Invase
 from comparison_methods.INVASE.utils import feature_performance_metric, prediction_performance_metric
