@@ -16,7 +16,7 @@ import os
 
 from bif.mnist.mnist_utils import BinarizedMnistDataset, test_classifier_epoch, train_classifier
 from bif.paths import CHECKPOINTS_DIR, DATA_DIR
-from bif.utils.logger import get_logger, setup_logging
+from bif.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -105,7 +105,6 @@ def test_posthoc_acc(label_a, label_b, test_loader, device):
 
 
 def main():
-    setup_logging("bif-mnist-posthoc")
     # for l_b in range(1, 10):
     #   for l_a in range(l_b):
     #     if l_a == 0 and l_b == 6:

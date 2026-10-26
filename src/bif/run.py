@@ -12,7 +12,7 @@ from bif.featimp import test_get_switches, test_pruned, test_pruned_syn, train_s
 from bif.paths import CHECKPOINTS_DIR, OUTPUTS_DIR
 from bif.train_network import get_data, get_net
 from bif.train_network import train as train_network
-from bif.utils.logger import get_logger, setup_logging
+from bif.utils.logger import get_logger
 from bif.utils.seed import set_seed
 
 logger = get_logger(__name__)
@@ -118,7 +118,6 @@ def write_to_csv(args, accuracy, date):
 
 
 def main():
-    setup_logging("bif")
     args = get_args()
     set_seed(args.seed)
     torch.set_printoptions(precision=4, sci_mode=False)

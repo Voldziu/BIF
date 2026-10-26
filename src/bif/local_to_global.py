@@ -1,13 +1,12 @@
 import numpy as np
 
 from bif.paths import EXPERIMENTS_DIR
-from bif.utils.logger import get_logger, setup_logging
+from bif.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 
 def main():
-    setup_logging("local_to_global")
     path_lime = (
         EXPERIMENTS_DIR / "comparison_methods" / "LIME" / "ranks" / "orange_skin_local_ranks.npy"
     )

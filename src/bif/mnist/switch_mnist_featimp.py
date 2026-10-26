@@ -36,7 +36,7 @@ from bif.mnist.mnist_utils import (
     switch_select_data,
     train_classifier,
 )
-from bif.utils.logger import get_logger, setup_logging
+from bif.utils.logger import get_logger
 from bif.utils.seed import set_seed
 
 logger = get_logger(__name__)
@@ -199,7 +199,6 @@ def do_featimp_exp(ar):
 
 
 def main():
-    setup_logging("bif-mnist")
     ar = parse_args()
     set_seed(ar.seed)
 

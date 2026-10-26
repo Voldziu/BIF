@@ -91,11 +91,10 @@ Nazwy plików (np. `switches_{dataset}_batch_..._alpha_....pt`) pozostają bez z
 
 ## Logowanie – `bif/utils/logger.py`
 
-- `get_logger(name: str) -> logging.Logger` – zwraca logger w hierarchii `bif.*`.
-- Konfiguracja handlerów raz, w entry poincie (`setup_logging(script_name)` wołane na początku każdego `main()`):
+- `get_logger(name: str) -> logging.Logger` – zwraca logger w hierarchii `bif.*`; przy pierwszym wywołaniu (zwykle przy imporcie) konfiguruje handlery loggera `bif` (jednorazowo):
   - konsola: poziom `INFO`, format krótki (`%(asctime)s %(levelname)s %(name)s: %(message)s`),
-  - plik: poziom `DEBUG`, `OUTPUTS_DIR / "logs" / f"{script_name}_{YYYYmmdd-HHMMSS}.log"`.
-- Import modułu nie dodaje handlerów (brak efektów ubocznych).
+  - plik: poziom `DEBUG`, jedna stała ścieżka `OUTPUTS_DIR / "logs" / "bif.log"` (dopisywanie).
+- Jedyny skutek uboczny importu: utworzenie `outputs/logs/` i otwarcie `bif.log` (katalog `outputs/` jest ignorowany w git).
 - Zero `print` w `src/bif`.
 
 Mapowanie printów na poziomy:

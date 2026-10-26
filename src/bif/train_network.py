@@ -26,7 +26,7 @@ from bif.data.synthetic_data_loader import synthetic_data_loader
 from bif.data.tab_dataloader import load_adult_short, load_credit, load_intrusion
 from bif.models.nn_3hidden import FC, FC_net
 from bif.paths import CHECKPOINTS_DIR, DATA_DIR, EXPERIMENTS_DIR, OUTPUTS_DIR
-from bif.utils.logger import get_logger, setup_logging
+from bif.utils.logger import get_logger
 from bif.utils.seed import set_seed
 
 logger = get_logger(__name__)
@@ -412,7 +412,6 @@ def test(args, model, Xtst, ytst, datatypes_tst):
 
 
 def main():
-    setup_logging("bif-train")
     args = get_args()
     set_seed(args.seed)
     (

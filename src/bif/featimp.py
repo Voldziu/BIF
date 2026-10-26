@@ -66,7 +66,7 @@ from bif.models.nn_3hidden import FC
 from bif.models.switch_MLP import Model_switchlearning, Modelnn
 from bif.paths import CHECKPOINTS_DIR, OUTPUTS_DIR
 from bif.train_network import get_data
-from bif.utils.logger import get_logger, setup_logging
+from bif.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -778,7 +778,6 @@ def main(args, output_num):
 
 
 if __name__ == "__main__":
-    setup_logging("featimp")
     args = get_args()
     logger.debug("args: %s", args)
 
