@@ -28,6 +28,10 @@ Skrypt przeniesiony z `src/bif/` do `experiments/` (to launcher, nie część pa
 - `models/switch_MLP.py`: w `Modelnn.forward` `Sstack` jest niezdefiniowane, gdy `torch.sum(gamma_samps, 0) == 0` (potem `NameError`); w `ThreeNet.forward` przy `point_estimate` fałszywym `S` i `output` nie są zdefiniowane (`UnboundLocalError`); w `Model_switchlearning.forward` gałąź `compute_loop` (zawsze `False`) ma ten sam problem z `Sstack`.
 - `models/nn_3hidden.FC_net`: dla `which_norm` spoza `batch_norm`/`weight_norm`/`spectral_norm` atrybut `self.which_norm` nie istnieje (`AttributeError` w `forward`).
 - Typy `point_estimate` to `int` (argparse `type=int`), nie `bool`; `datatype_val` i `ranks` w `evaluation_metrics` są `Any` (zależnie od datasetu mogą to być `None`/`str` sentinel/`np.ndarray`).
+- `featimp.py` `__main__`: `main()` zwraca tylko `[accuracy]` (lub `None`, gdy `args.test` jest fałszywe – brak `return` w gałęzi `else`), więc gałąź `len(vals) == 3` (`tpr, fdr, S`) jest martwa i `S.mean(...)` na `float` nigdy by nie zadziałało. Po pętli `len(vals)` rzuca `TypeError`, gdy ostatni przebieg zwrócił `None` (np. `--test 0`), a `NameError`, gdy `--runs_num 0`.
+- `featimp.test_pruned_syn`: dla datasetu spoza `synthetic` przy `switch_nn == 0` zmienna `mcc` nie jest zdefiniowana (`UnboundLocalError` przy `return mcc`); wywołujący (`run`, `featimp.main`) wołają tę funkcję tylko dla datasetów syntetycznych, więc ścieżka jest nieosiągalna. Argumenty `X_test`, `ytst`, `datatypes_tst` są nieużywane.
+- `featimp.loss_function`: argumenty `alpha_0` i `hidden_dim` są nadpisywane tensorami (stąd typ `float | Tensor`), `method` jest nieużywany, a `BCE + +annealing_rate * ...` w gałęzi globalnej ma zbędny unarny plus.
+- `featimp.test_get_switches`: `training_local` i `y_test` są nieużywane; `torch.mean(S, axis=2)` (wołane też w `run`) używa numpy-owego aliasu `axis`, który torch akceptuje w runtime, ale nie ma go w sygnaturze.
 
 ## Narzędzia (odłożone)
 

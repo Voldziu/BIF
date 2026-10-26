@@ -53,6 +53,7 @@ import argparse
 import os
 import sys
 from datetime import UTC, datetime
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -74,7 +75,7 @@ logger = get_logger(__name__)
 # ARGUMENTS
 
 
-def get_args():
+def get_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     # general
     parser.add_argument(
@@ -111,18 +112,18 @@ def get_args():
 
 
 def loss_function(
-    prediction,
-    true_y,
-    phi_cand,
-    alpha_0,
-    hidden_dim,
-    how_many_samps,
-    annealing_rate,
-    method,
-    kl_term,
-    point_estimate,
-    args,
-):
+    prediction: torch.Tensor,
+    true_y: torch.Tensor,
+    phi_cand: torch.Tensor,
+    alpha_0: float | torch.Tensor,  # rebound to a Tensor inside
+    hidden_dim: int | torch.Tensor,  # rebound to a Tensor inside
+    how_many_samps: int,
+    annealing_rate: float,
+    method: str,
+    kl_term: int,
+    point_estimate: int,
+    args: argparse.Namespace,
+) -> torch.Tensor:
     if 1:
         if args.switch_nn:  # local explanations
             loss = nn.CrossEntropyLoss()
@@ -130,7 +131,7 @@ def loss_function(
                 # mini_batch x [0,1] vs. mini_batch x [0,1] for BCE
                 if args.batch == 1:
                     true_y = true_y.unsqueeze(0)
-                BCE = loss(prediction, true_y)
+                BCE: torch.Tensor = loss(prediction, true_y)
             else:  # sampling
                 # for each sample compute the loss with the same true_y, then take the mean of the losses
                 # computing the crossnetropy term of the elbo
@@ -228,7 +229,12 @@ def loss_function(
                 return BCE
 
 
-def shuffle_data(y, x, how_many_samps, datatypes=None):
+def shuffle_data(
+    y: np.ndarray,
+    x: np.ndarray,
+    how_many_samps: int,
+    datatypes: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
     idx = np.random.permutation(how_many_samps)
     shuffled_y = y[idx]
     shuffled_x = x[idx, :]
@@ -236,7 +242,16 @@ def shuffle_data(y, x, how_many_samps, datatypes=None):
     return shuffled_y, shuffled_x, shuffled_datatypes
 
 
-def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes_tst):
+def train_switches(
+    args: argparse.Namespace,
+    loaded_model: np.ndarray,
+    X: np.ndarray,
+    Xtst: np.ndarray,
+    y: np.ndarray,
+    ytst: np.ndarray,
+    datatypes_tr: np.ndarray | None,
+    datatypes_tst: np.ndarray | None,
+) -> Path | str:
     output_num = 4 if args.dataset == "intrusion" else 2
 
     num_samples_tr, num_feat = X.shape
@@ -248,7 +263,7 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
         ####################
         # get combined model (g+switches, based on the choice of local or global feature selection) and load the model g, and train switches
         if not args.switch_nn:
-            model = Modelnn(
+            model: Modelnn | Model_switchlearning = Modelnn(
                 num_feat,
                 output_num,
                 args.num_Dir_samples,
@@ -267,14 +282,14 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
         model.load_state_dict(loaded_model[()][repeat_idx], strict=False)
         if args.set_hooks:
             # in case you use pre-trained classifier
-            model.fc1.weight.register_hook(lambda grad: grad * 0)
-            model.fc2.weight.register_hook(lambda grad: grad * 0)
-            model.fc4.weight.register_hook(lambda grad: grad * 0)
+            model.fc1.weight.register_hook(lambda grad: grad * 0)  # type: ignore[no-untyped-call]  # torch's register_hook is untyped
+            model.fc2.weight.register_hook(lambda grad: grad * 0)  # type: ignore[no-untyped-call]  # torch's register_hook is untyped
+            model.fc4.weight.register_hook(lambda grad: grad * 0)  # type: ignore[no-untyped-call]  # torch's register_hook is untyped
             # h = model.bn1.weight.register_hook(lambda grad: grad * 0)
             # h = model.bn2.weight.register_hook(lambda grad: grad * 0)
-            model.fc1.bias.register_hook(lambda grad: grad * 0)
-            model.fc2.bias.register_hook(lambda grad: grad * 0)
-            model.fc4.bias.register_hook(lambda grad: grad * 0)
+            model.fc1.bias.register_hook(lambda grad: grad * 0)  # type: ignore[no-untyped-call]  # torch's register_hook is untyped
+            model.fc2.bias.register_hook(lambda grad: grad * 0)  # type: ignore[no-untyped-call]  # torch's register_hook is untyped
+            model.fc4.bias.register_hook(lambda grad: grad * 0)  # type: ignore[no-untyped-call]  # torch's register_hook is untyped
             # h = model.bn1.bias.register_hook(lambda grad: grad * 0)
             # h = model.bn2.bias.register_hook(lambda grad: grad * 0)
 
@@ -289,7 +304,7 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
         training_loss_per_epoch = np.zeros(how_many_epochs)
         annealing_steps = float(8000.0 * how_many_epochs)
 
-        def beta_func(s, annealing_steps=annealing_steps):
+        def beta_func(s: float, annealing_steps: float = annealing_steps) -> float:
             return min(s, annealing_steps) / annealing_steps
 
         yTrain, xTrain, _datatypesTrain = shuffle_data(
@@ -305,7 +320,7 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
             for i in range(how_many_iter):
                 # get the inputs
                 inputs = xTrain[i * args.batch : (i + 1) * args.batch, :]
-                labels = yTrain[i * args.batch : (i + 1) * args.batch]
+                labels: np.ndarray | torch.Tensor = yTrain[i * args.batch : (i + 1) * args.batch]
                 optimizer.zero_grad()
                 # run the model
                 outputs, phi_cand, S, _prephi, var_phi = model(
@@ -327,7 +342,7 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
                     args.point_estimate,
                     args,
                 )
-                loss.backward()
+                loss.backward()  # type: ignore[no-untyped-call]  # torch's Tensor.backward is untyped
                 optimizer.step()
                 running_loss += loss.item()
 
@@ -358,7 +373,7 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
             logger.info("running loss is %s", running_loss)
             # if global save the rank
         if not args.switch_nn:
-            switches_path = (
+            switches_path: Path | str = (
                 OUTPUTS_DIR
                 / "rankings"
                 / "global"
@@ -417,21 +432,21 @@ def train_switches(args, loaded_model, X, Xtst, y, ytst, datatypes_tr, datatypes
 
 
 def test_get_switches(
-    dataset,
-    switch_nn,
-    training_local,
-    output_num,
-    X_test,
-    y_test,
-    datatypes_test,
-    args,
-    switch_model_path=None,
-):
+    dataset: str,
+    switch_nn: int,
+    training_local: bool,
+    output_num: int,
+    X_test: np.ndarray,
+    y_test: np.ndarray,
+    datatypes_test: np.ndarray | None,
+    args: argparse.Namespace,
+    switch_model_path: str | Path | None = None,
+) -> tuple[torch.Tensor, np.ndarray | None, np.ndarray | None, torch.Tensor]:
     # get data sample, x, y, and gt_features
     logger.info("dataset: %s", dataset)
     _, num_feat = X_test.shape
     if switch_model_path is None:
-        path = os.path.join(
+        path: str | Path = os.path.join(
             OUTPUTS_DIR / "checkpoints_bif",
             f"switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}_samp_{args.num_Dir_samples}.pt",
         )
@@ -439,13 +454,15 @@ def test_get_switches(
         path = switch_model_path
     i = 0  # choose a sample
     batch = X_test.shape[0]  # entire test dataset
-    inputs_test_samp = X_test[i * batch : (i + 1) * batch, :]  # (batch* feat_num)
+    inputs_test_samp: np.ndarray | torch.Tensor = X_test[
+        i * batch : (i + 1) * batch, :
+    ]  # (batch* feat_num)
     if dataset == "alternating" or "syn" in dataset:
-        datatypes_test_samp = datatypes_test[i * batch : (i + 1) * batch]
+        datatypes_test_samp: np.ndarray | None = datatypes_test[i * batch : (i + 1) * batch]  # type: ignore[index]  # datatypes_test is never None for "syn"/alternating datasets
 
     # choose global or local switch+model g
     if switch_nn:
-        model = Model_switchlearning(
+        model: Model_switchlearning | Modelnn = Model_switchlearning(
             num_feat,
             output_num,
             args.num_Dir_samples,
@@ -470,9 +487,9 @@ def test_get_switches(
     # datatypes_test_samp - one-hot vector
     if "syn" in dataset:
         relevant_features = []
-        for i in range(datatypes_test_samp.shape[0]):
-            relevant_features.append(np.where(datatypes_test_samp[i] > 0))
-        datatypes_test_samp_arg = np.array(relevant_features).squeeze(1)
+        for i in range(datatypes_test_samp.shape[0]):  # type: ignore[union-attr]  # datatypes_test_samp is never None for "syn" datasets
+            relevant_features.append(np.where(datatypes_test_samp[i] > 0))  # type: ignore[index]  # datatypes_test_samp is never None for "syn" datasets
+        datatypes_test_samp_arg: np.ndarray | None = np.array(relevant_features).squeeze(1)
     else:
         datatypes_test_samp_arg = None
         datatypes_test_samp = None
@@ -481,7 +498,7 @@ def test_get_switches(
     inputs_test_samp = torch.Tensor(inputs_test_samp)
     model.eval()
     _outputs, _phi, S, _phi_est, _var_phi = model(inputs_test_samp, batch)
-    torch.set_printoptions(profile="full")
+    torch.set_printoptions(profile="full")  # type: ignore[no-untyped-call]  # torch's set_printoptions is untyped
 
     return S, datatypes_test_samp_arg, datatypes_test_samp, inputs_test_samp
 
@@ -493,7 +510,15 @@ def test_get_switches(
 # REAL DATASETS
 
 
-def test_pruned(S, inputs_test_samp, ktop, model_g, X_test, y_test, args):
+def test_pruned(
+    S: torch.Tensor,
+    inputs_test_samp: torch.Tensor,
+    ktop: int,
+    model_g: str,
+    X_test: np.ndarray,
+    y_test: np.ndarray,
+    args: argparse.Namespace,
+) -> float:
     X_test_means = np.mean(X_test, 0)
     logger.debug("X_test_means: %s", X_test_means)
 
@@ -534,7 +559,7 @@ def test_pruned(S, inputs_test_samp, ktop, model_g, X_test, y_test, args):
     y_pred = model(torch.Tensor(inputs_test_samp1))
     y_pred = torch.argmax(y_pred, dim=1)
 
-    accuracy = np.sum(
+    accuracy: float = np.sum(
         np.round(y_pred.detach().cpu().numpy().flatten()) == y_test,
     ) / len(y_test)
     logger.info("model g test accuracy top-%s features: %s", ktop, accuracy)
@@ -543,14 +568,14 @@ def test_pruned(S, inputs_test_samp, ktop, model_g, X_test, y_test, args):
 
 
 def test_pruned_syn(
-    S,
-    args,
-    X_test,
-    ytst,
-    datatypes_tst,
-    datatypes_test_samp_arg,
-    synthetic,
-):
+    S: torch.Tensor,
+    args: argparse.Namespace,
+    X_test: np.ndarray,
+    ytst: np.ndarray,
+    datatypes_tst: np.ndarray | None,
+    datatypes_test_samp_arg: np.ndarray | None,
+    synthetic: list[str],
+) -> float:
     k_dic = {
         "xor": 2,
         "subtract": 2,
@@ -592,7 +617,7 @@ def test_pruned_syn(
             # if not args.point_estimate:
             #    S = S.mean(dim=0)
 
-            S = np.tile(S.detach().cpu().numpy(), (2000, 1))
+            S = np.tile(S.detach().cpu().numpy(), (2000, 1))  # type: ignore[assignment]  # S is rebound from Tensor to ndarray; metrics accept both
             logger.debug("S[0:5]: %s", S[0:5])
 
             tpr, fdr, mcc = binary_classification_metrics(
@@ -616,8 +641,8 @@ def test_pruned_syn(
 # MAIN
 
 
-def main(args, output_num):
-    torch.set_printoptions(precision=4, sci_mode=False)
+def main(args: argparse.Namespace, output_num: int) -> list[float] | None:  # type: ignore[return]  # falls through (returns None) when args.test is false
+    torch.set_printoptions(precision=4, sci_mode=False)  # type: ignore[no-untyped-call]  # torch's set_printoptions is untyped
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
     (OUTPUTS_DIR / "checkpoints_bif").mkdir(parents=True, exist_ok=True)
     (OUTPUTS_DIR / "rankings" / "global").mkdir(parents=True, exist_ok=True)
@@ -703,7 +728,7 @@ def main(args, output_num):
             )
             logger.info("Got local switches from the importance network")
             if not args.point_estimate:
-                S = torch.mean(S, axis=2)
+                S = torch.mean(S, axis=2)  # type: ignore[call-overload]  # torch accepts the numpy-style axis alias at runtime
         else:  # get global switches
             S = torch.load(
                 OUTPUTS_DIR
@@ -803,13 +828,13 @@ if __name__ == "__main__":
             S = vals[2]
             tprs.append(tpr)
             fdrs.append(fdr)
-            Ss.append(S.mean(dim=0).detach().numpy())
+            Ss.append(S.mean(dim=0).detach().numpy())  # type: ignore[attr-defined]  # dead branch: main only returns [accuracy]; see REFACTOR_PROBLEMS.md
         elif len(vals) == 1:  # real
             acc = vals[0]
             tprs.append(acc)
 
     logger.info("*" * 20)
-    if len(vals) == 3:
+    if len(vals) == 3:  # type: ignore[arg-type]  # vals is None if the last run returned None; see REFACTOR_PROBLEMS.md
         S_average = np.round(np.mean(Ss, axis=0), 3)
         S_average_nums = np.argsort(S_average)[::-1]
         logger.info(
@@ -823,7 +848,7 @@ if __name__ == "__main__":
         )
         logger.info("%s", ",".join([str(a) for a in S_average_nums]))
 
-    if len(vals) == 1:  # real
+    if len(vals) == 1:  # type: ignore[arg-type]  # vals is None if the last run returned None; see REFACTOR_PROBLEMS.md
         logger.info("final acc mean %s", np.mean(tprs))
         logger.info("final acc std %s", np.std(tprs))
         logger.info(
