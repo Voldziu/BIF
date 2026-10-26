@@ -10,7 +10,10 @@ import json
 import os
 import pickle
 import sys
+from collections.abc import Callable, Iterable
 from itertools import chain, combinations
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 import numpy.random as rn
@@ -34,7 +37,15 @@ logger = get_logger(__name__)
 mvnrnd = rn.multivariate_normal
 
 # dataset name -> (generator, generator datatype, save path, whether datatypes are saved)
-SYNTHETIC_GENERATORS = {
+SYNTHETIC_GENERATORS: dict[
+    str,
+    tuple[
+        Callable[..., tuple[np.ndarray, np.ndarray, np.ndarray | None]],
+        str,
+        Path,
+        bool,
+    ],
+] = {
     "xor": (generate_data, "XOR", DATA_DIR / "synthetic/XOR/dataset_XOR.npy", False),
     "subtract": (
         generate_data,
@@ -107,7 +118,7 @@ SYNTHETIC_GENERATORS = {
 }
 
 
-def get_args():
+def get_args() -> argparse.Namespace:
     ###############
     # GET ARGS
 
@@ -144,13 +155,25 @@ def get_args():
     return args
 
 
-def get_data(args, synthetic):
+def get_data(
+    args: argparse.Namespace, synthetic: list[str]
+) -> tuple[
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray | None,
+    np.ndarray | None,
+    np.ndarray | None,
+]:
     #######################
     # GET DATA
 
-    def save_dataset(path, dataset):
+    def save_dataset(path: Path, dataset: dict[str, np.ndarray | None]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        np.save(path, dataset)
+        np.save(path, dataset)  # type: ignore[arg-type]  # np.save pickles the arbitrary dict as an object array
 
     real_datasets = ["adult_short", "intrusion", "credit"]
     # for synthetic we just return the total data (train and test) and divide later
@@ -175,7 +198,7 @@ def get_data(args, synthetic):
                 filename = DATA_DIR / "adult" / "adult.p"
                 with open(filename, "rb") as f:
                     u = pickle._Unpickler(f)
-                    u.encoding = "latin1"
+                    u.encoding = "latin1"  # type: ignore[attr-defined]  # typeshed's pickle._Unpickler lacks the encoding attribute
                     data = u.load()
                     y_tot, x_tot = data
             elif args.dataset == "adult_short":
@@ -186,7 +209,7 @@ def get_data(args, synthetic):
         generator, datatype, path, save_datatypes = SYNTHETIC_GENERATORS[args.dataset]
         x_tot, y_tot, datatypes = generator(10000, datatype)
         y_tot = np.argmax(y_tot, axis=1)
-        dataset_tosave = {"x": x_tot, "y": y_tot}
+        dataset_tosave: dict[str, np.ndarray | None] = {"x": x_tot, "y": y_tot}
         if save_datatypes:
             dataset_tosave["datatypes"] = datatypes
         save_dataset(path, dataset_tosave)
@@ -207,8 +230,8 @@ def get_data(args, synthetic):
     Xtst = x_tot[rand_perm_nums[N:], :]
     ytst = y_tot[rand_perm_nums[N:]]
     if "syn" in args.dataset:
-        datatypes_tr = datatypes[rand_perm_nums[0:N]]
-        datatypes_tst = datatypes[rand_perm_nums[N:]]
+        datatypes_tr = datatypes[rand_perm_nums[0:N]]  # type: ignore[index]  # datatypes is never None for "syn" datasets
+        datatypes_tst = datatypes[rand_perm_nums[N:]]  # type: ignore[index]  # datatypes is never None for "syn" datasets
         datatypes_tst_num_relevantfeatures = np.sum(datatypes_tst, axis=1)
     else:
         datatypes_tr, datatypes_tst, datatypes_tst_num_relevantfeatures = (
@@ -236,14 +259,16 @@ def get_data(args, synthetic):
     )
 
 
-def get_net(x_tot, args):
+def get_net(
+    x_tot: np.ndarray, args: argparse.Namespace
+) -> tuple[FC | FC_net, nn.CrossEntropyLoss, optim.SGD]:
     output_num = 4 if args.dataset == "intrusion" else 2
     _sample_num, input_num = x_tot.shape
     if args.method == "nn":
         if args.which_net == "FC_net":
             hidden_dim = 400
             which_norm = "weight_norm"
-            model = FC_net(input_num, output_num, hidden_dim, which_norm)
+            model: FC | FC_net = FC_net(input_num, output_num, hidden_dim, which_norm)
         else:
             model = FC(input_num, output_num)
         criterion = nn.CrossEntropyLoss()
@@ -253,11 +278,20 @@ def get_net(x_tot, args):
     return model, criterion, optimizer
 
 
-def train(args, model, optimizer, criterion, X, Xtst, y, ytst):
+def train(
+    args: argparse.Namespace,
+    model: nn.Module,
+    optimizer: optim.Optimizer,
+    criterion: nn.Module,
+    X: np.ndarray,
+    Xtst: np.ndarray,
+    y: np.ndarray,
+    ytst: np.ndarray,
+) -> str:
     num_repeat = 1
     iter_sigmas = np.array([0.0])
     if args.method == "nn":
-        LR_model0 = {}
+        LR_model0: dict[int, dict[str, Any]] = {}
     for _k in range(iter_sigmas.shape[0]):
         for repeat_idx in range(num_repeat):
             for epoch in range(args.train_epochs):
@@ -273,7 +307,7 @@ def train(args, model, optimizer, criterion, X, Xtst, y, ytst):
                 y_pred = model(torch.Tensor(Xtst))
                 y_pred = torch.argmax(y_pred, dim=1)
                 accuracy = np.sum(np.round(y_pred.detach().cpu().numpy().flatten()) == ytst) / len(
-                    ytst
+                    ytst,
                 )
                 logger.info("test accuracy: %s", accuracy)
 
@@ -282,14 +316,20 @@ def train(args, model, optimizer, criterion, X, Xtst, y, ytst):
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
     saved_model_path = str(
         CHECKPOINTS_DIR
-        / f"{args.dataset}_{args.method}_LR_model0_epochs_{args.train_epochs:d}_acc_{accuracy:.2f}"
+        / f"{args.dataset}_{args.method}_LR_model0_epochs_{args.train_epochs:d}_acc_{accuracy:.2f}",
     )
-    np.save(saved_model_path, LR_model0)
+    np.save(saved_model_path, LR_model0)  # type: ignore[arg-type]  # np.save pickles the arbitrary dict as an object array
     logger.info("Model saved")
     return saved_model_path
 
 
-def test(args, model, Xtst, ytst, datatypes_tst):
+def test(
+    args: argparse.Namespace,
+    model: nn.Module,
+    Xtst: np.ndarray,
+    ytst: np.ndarray,
+    datatypes_tst: np.ndarray | None,
+) -> None:
     dataset = args.dataset
     Xtst_means = np.mean(Xtst, 0)
     logger.info("dataset: %s", args.dataset)
@@ -299,7 +339,7 @@ def test(args, model, Xtst, ytst, datatypes_tst):
         features_num = np.arange(Xtst.shape[1])
 
         # experimental feature
-        def powerset(iterable):
+        def powerset(iterable: Iterable[int]) -> chain[tuple[int, ...]]:
             "powerset([1,2,3]) --> () (1,) (2,) (3,) (1,2) (1,3) (2,3) (1,2,3)"
             s = list(iterable)
             return chain.from_iterable(combinations(s, r) for r in range(len(s) + 1))
@@ -366,7 +406,8 @@ def test(args, model, Xtst, ytst, datatypes_tst):
                 features_rank = np.load(dir_ranks / file)
                 # features_rank = np.flip(features_rank) if met ==4 else features_rank
                 unimportant_features_instance = features_rank[
-                    :, k:
+                    :,
+                    k:,
                 ]  # works for constant k real world datasets
                 if "syn" in dataset:
                     important_features_instance_onehot = np.zeros_like(features_rank)
@@ -406,12 +447,12 @@ def test(args, model, Xtst, ytst, datatypes_tst):
             if "syn" in dataset:
                 mcc = matthews_corrcoef(
                     important_features_instance_onehot.flatten(),
-                    datatypes_tst.flatten(),
+                    datatypes_tst.flatten(),  # type: ignore[union-attr]  # datatypes_tst is never None for "syn" datasets
                 )
                 logger.info("MCC: %s", mcc)
 
 
-def main():
+def main() -> None:
     args = get_args()
     set_seed(args.seed)
     (
