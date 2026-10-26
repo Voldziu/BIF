@@ -21,7 +21,7 @@ logger = get_logger(__name__)
 # ARGS
 
 
-def get_args():
+def get_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     # general
     parser.add_argument(
@@ -107,7 +107,7 @@ checkpoints = {
 }
 
 
-def write_to_csv(args, accuracy, date):
+def write_to_csv(args: argparse.Namespace, accuracy: float, date: str) -> None:
     results_dir = OUTPUTS_DIR / "results"
     results_dir.mkdir(parents=True, exist_ok=True)
     filename = results_dir / f"grad_results_{args.dataset}.csv"
@@ -117,10 +117,10 @@ def write_to_csv(args, accuracy, date):
         )
 
 
-def main():
+def main() -> None:
     args = get_args()
     set_seed(args.seed)
-    torch.set_printoptions(precision=4, sci_mode=False)
+    torch.set_printoptions(precision=4, sci_mode=False)  # type: ignore[no-untyped-call]  # torch's set_printoptions is untyped
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
     (OUTPUTS_DIR / "checkpoints_bif").mkdir(parents=True, exist_ok=True)
     (OUTPUTS_DIR / "rankings" / "global").mkdir(parents=True, exist_ok=True)
@@ -201,8 +201,9 @@ def main():
         )
         logger.info("Got local switches from the importance network")
         if not args.point_estimate:
-            S = torch.mean(S, axis=2)
+            S = torch.mean(S, axis=2)  # type: ignore[call-overload]  # torch accepts the numpy-style axis alias, its stubs do not
     else:  # get global switches
+        global_switch_path: Path | str
         if switch_path is None:
             global_switch_path = (
                 OUTPUTS_DIR

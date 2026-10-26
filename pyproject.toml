@@ -57,7 +57,6 @@ ignore_missing_imports = true
 # TEMPORARY: remove modules from this list as they get typed
 [[tool.mypy.overrides]]
 module = [
-    "bif.run",
     "bif.mnist.mnist_utils",
     "bif.mnist.switch_model_wrapper",
     "bif.mnist.mnist_posthoc_accuracy_eval",
