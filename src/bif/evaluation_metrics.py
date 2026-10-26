@@ -172,9 +172,9 @@ def binary_classification_metrics(
         for i in range(gtfeatures.shape[0]):  # for each data sample
             switch_gtfeatures_positions.append(ranks[i][gtfeatures[i] - 1])  # getting the
             gtfeatures_positions.append(np.arange(len(gtfeatures[i])) + 1)
-        switch_gtfeatures_positions = np.array(switch_gtfeatures_positions)
+        switch_gtfeatures_positions = np.array(switch_gtfeatures_positions, dtype=object)
         gtfeatures_positions = np.array(
-            gtfeatures_positions
+            gtfeatures_positions, dtype=object
         )  # these are indices in the array which should be best (+1)
         important_features_num = [len(i) for i in gtfeatures_positions]
 

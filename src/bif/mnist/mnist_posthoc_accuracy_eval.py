@@ -60,7 +60,7 @@ class BinarizedTestClassifier(nn.Module):
         load_file = os.path.join(
             self.model_dir, f"bin_classifier_a{self.label_a}_b{self.label_b}.pt"
         )
-        self.load_state_dict(pt.load(load_file))
+        self.load_state_dict(pt.load(load_file, map_location="cpu"))
 
 
 def train_test_classifier(

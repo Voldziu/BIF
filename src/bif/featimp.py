@@ -494,7 +494,9 @@ def test_get_switches(
         relevant_features = []
         for i in range(datatypes_test_samp.shape[0]):  # type: ignore[union-attr]  # datatypes_test_samp is never None for "syn" datasets
             relevant_features.append(np.where(datatypes_test_samp[i] > 0))  # type: ignore[index]  # datatypes_test_samp is never None for "syn" datasets
-        datatypes_test_samp_arg: np.ndarray | None = np.array(relevant_features).squeeze(1)
+        datatypes_test_samp_arg: np.ndarray | None = np.array(
+            relevant_features, dtype=object
+        ).squeeze(1)
     else:
         datatypes_test_samp_arg = None
         datatypes_test_samp = None

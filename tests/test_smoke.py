@@ -4,7 +4,9 @@ import sys
 import time
 from pathlib import Path
 
-from bif.paths import OUTPUTS_DIR
+import pytest
+
+from bif.paths import DATA_DIR, OUTPUTS_DIR
 
 # Reference from commit 6b2dbb1 (before the refactor): xor with torch.manual_seed(0).
 XOR_SEED0_MCC = 0.3476388888888889
@@ -76,3 +78,58 @@ def test_runs_num_loops_over_seeds(tmp_path: Path) -> None:
     ckpts = {p.name for p in (OUTPUTS_DIR / "checkpoints_bif").glob("switches_xor_*")}
     assert any(n.endswith("_seed_0.pt") for n in ckpts)
     assert any(n.endswith("_seed_1.pt") for n in ckpts)
+
+
+def test_syn4_local_switches_run(tmp_path: Path) -> None:
+    # syn4 has a ragged per-sample ground truth (2 or 4 relevant features)
+    out = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "bif.run",
+            "--dataset",
+            "syn4",
+            "--seed",
+            "0",
+            "--load_params",
+            "0",
+            "--epochs",
+            "1",
+            "--num_Dir_samples",
+            "20",
+            "--switch_nn",
+            "1",
+            "--batch",
+            "500",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert re.search(r"mcc: (\S+)", out.stderr + out.stdout)
+
+
+@pytest.mark.skipif(
+    not (DATA_DIR / "MNIST" / "raw").exists(), reason="MNIST raw data not downloaded"
+)
+def test_bif_mnist_runs_on_cpu(tmp_path: Path) -> None:
+    out = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "bif.mnist.switch_mnist_featimp",
+            "--seed",
+            "0",
+            "--classifier-epochs",
+            "1",
+            "--switch-epochs",
+            "1",
+            "--no-cuda",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert "accuracies:" in out.stderr + out.stdout
