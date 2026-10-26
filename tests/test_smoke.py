@@ -80,15 +80,16 @@ def test_runs_num_loops_over_seeds(tmp_path: Path) -> None:
     assert any(n.endswith("_seed_1.pt") for n in ckpts)
 
 
-def test_syn4_local_switches_run(tmp_path: Path) -> None:
-    # syn4 has a ragged per-sample ground truth (2 or 4 relevant features)
+@pytest.mark.parametrize("dataset", ["syn4", "syn6"])
+def test_syn_local_switches_run(tmp_path: Path, dataset: str) -> None:
+    # syn4 has a ragged per-sample ground truth (2 or 4 relevant features), syn6 a homogeneous one
     out = subprocess.run(
         [
             sys.executable,
             "-m",
             "bif.run",
             "--dataset",
-            "syn4",
+            dataset,
             "--seed",
             "0",
             "--load_params",

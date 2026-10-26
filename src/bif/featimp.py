@@ -62,7 +62,11 @@ import torch.nn.functional as F
 import torch.optim as optim
 from torch.distributions import Gamma
 
-from bif.evaluation_metrics import binary_classification_metrics, compute_median_rank
+from bif.evaluation_metrics import (
+    binary_classification_metrics,
+    compute_median_rank,
+    ragged_array,
+)
 from bif.models.nn_3hidden import FC
 from bif.models.switch_MLP import Model_switchlearning, Modelnn
 from bif.paths import CHECKPOINTS_DIR, OUTPUTS_DIR
@@ -494,9 +498,7 @@ def test_get_switches(
         relevant_features = []
         for i in range(datatypes_test_samp.shape[0]):  # type: ignore[union-attr]  # datatypes_test_samp is never None for "syn" datasets
             relevant_features.append(np.where(datatypes_test_samp[i] > 0))  # type: ignore[index]  # datatypes_test_samp is never None for "syn" datasets
-        datatypes_test_samp_arg: np.ndarray | None = np.array(
-            relevant_features, dtype=object
-        ).squeeze(1)
+        datatypes_test_samp_arg: np.ndarray | None = ragged_array(relevant_features).squeeze(1)
     else:
         datatypes_test_samp_arg = None
         datatypes_test_samp = None
