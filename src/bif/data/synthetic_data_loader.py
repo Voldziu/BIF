@@ -28,7 +28,7 @@ SYNTHETIC_DATASETS = {
 }
 
 
-def synthetic_data_loader(dataset):
+def synthetic_data_loader(dataset: str) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
     datatypes = None
 
     if dataset == "credit":
@@ -43,7 +43,7 @@ def synthetic_data_loader(dataset):
 
         with open(DATA_DIR / "adult" / "adult.p", "rb") as f:
             u = pickle._Unpickler(f)
-            u.encoding = "latin1"
+            u.encoding = "latin1"  # type: ignore[attr-defined]  # typeshed omits _Unpickler.encoding
             data = u.load()
             y_tot, x_tot = data
 

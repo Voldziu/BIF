@@ -10,7 +10,7 @@ from bif.utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-def generate_XOR_labels(X):
+def generate_XOR_labels(X: np.ndarray) -> np.ndarray:
 
     # sign = lambda a : (a>0)*1 - (a<0)*1
     #
@@ -41,7 +41,7 @@ def generate_XOR_labels(X):
     return y
 
 
-def generate_subtract_labels(X):
+def generate_subtract_labels(X: np.ndarray) -> np.ndarray:
 
     # sign = lambda a : (a>0)*1 - (a<0)*1
     #
@@ -72,7 +72,7 @@ def generate_subtract_labels(X):
     return y
 
 
-def generate_orange_labels(X):
+def generate_orange_labels(X: np.ndarray) -> np.ndarray:
     logit = np.exp(np.sum(X[:, :4] ** 2, axis=1) - 4.0)
 
     prob_1 = np.expand_dims(1 / (1 + logit), 1)
@@ -83,7 +83,7 @@ def generate_orange_labels(X):
     return y
 
 
-def generate_additive_labels(X):
+def generate_additive_labels(X: np.ndarray) -> np.ndarray:
     logit = np.exp(-100 * np.sin(0.2 * X[:, 0]) + abs(X[:, 1]) + X[:, 2] + np.exp(-X[:, 3]) - 2.4)
 
     prob_1 = np.expand_dims(1 / (1 + logit), 1)
@@ -94,7 +94,9 @@ def generate_additive_labels(X):
     return y
 
 
-def generate_data(n=100, datatype="", seed=0, val=False):
+def generate_data(
+    n: int = 100, datatype: str = "", seed: int = 0, val: bool = False
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
     """
     Generate data (X,y)
     Args:
@@ -174,7 +176,9 @@ def generate_data(n=100, datatype="", seed=0, val=False):
     return X, y, datatypes
 
 
-def generate_data_forinvasecode(n, datatype):
+def generate_data_forinvasecode(
+    n: int, datatype: str
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
 
     if (
         datatype == "xor"
@@ -211,7 +215,7 @@ def generate_data_forinvasecode(n, datatype):
     return X, y_lab, datatypes
 
 
-def generate_ground_truth(x, data_type, rand_vector):
+def generate_ground_truth(x: np.ndarray, data_type: str, rand_vector: np.ndarray) -> np.ndarray:
     """Generate ground truth feature importance corresponding to the data type
        and feature.
 
@@ -263,7 +267,9 @@ def generate_ground_truth(x, data_type, rand_vector):
     return ground_truth
 
 
-def generate_invase(n=100, data_type="", seed=0):
+def generate_invase(
+    n: int = 100, data_type: str = "", seed: int = 0
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
     np.random.seed(seed)
 
@@ -370,7 +376,9 @@ def generate_invase(n=100, data_type="", seed=0):
 #     ground_truth[idx2, 6:10] = 1
 
 
-def create_data(datatype, n=1000):
+def create_data(
+    datatype: str, n: int = 1000
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray | None, int]:
     # from make_data import generate_data
     # from bif.data.make_synthetic_datasets import generate_invase
     # from bif.data.make_synthetic_datasets import generate_data

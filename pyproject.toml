@@ -57,10 +57,6 @@ ignore_missing_imports = true
 # TEMPORARY: remove modules from this list as they get typed
 [[tool.mypy.overrides]]
 module = [
-    "bif.data.sdgym_like",
-    "bif.data.tab_dataloader",
-    "bif.data.synthetic_data_loader",
-    "bif.data.make_synthetic_datasets",
     "bif.train_network",
     "bif.featimp",
     "bif.run",

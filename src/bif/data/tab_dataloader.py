@@ -22,7 +22,9 @@ logger = get_logger(__name__)
 #################################
 
 
-def undersample(raw_input_features, raw_labels, undersampled_rate):
+def undersample(
+    raw_input_features: np.ndarray, raw_labels: np.ndarray, undersampled_rate: float
+) -> tuple[np.ndarray, np.ndarray]:
     """we take a pre-processing step such that the dataset is a bit more balanced"""
     idx_negative_label = raw_labels == 0
     idx_positive_label = raw_labels == 1
@@ -46,7 +48,7 @@ def undersample(raw_input_features, raw_labels, undersampled_rate):
     return feature_selected, label_selected
 
 
-def load_intrusion():
+def load_intrusion() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     seed_number = 0
 
     logger.info("dataset is intrusion")
@@ -101,7 +103,7 @@ def load_intrusion():
     return X_train, y_train, X_test, y_test
 
 
-def load_covtype():
+def load_covtype() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     seed_number = 0
 
     logger.info("dataset is covtype")
@@ -113,7 +115,7 @@ def load_covtype():
 
     """ some specifics on this dataset """
     numerical_columns = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-    ordinal_columns = []
+    ordinal_columns: list[int] = []
     categorical_columns = list(
         set(np.arange(data.shape[1])) - set(numerical_columns + ordinal_columns)
     )
@@ -169,7 +171,7 @@ def load_covtype():
     return X_train, y_train, X_test, y_test
 
 
-def load_credit():
+def load_credit() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     seed_number = 0
     np.random.seed(seed_number)
 
@@ -240,7 +242,7 @@ def load_credit():
     return X_train, y_train, X_test, y_test.squeeze()
 
 
-def load_adult():
+def load_adult() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     seed_number = 0
     logger.info("dataset is adult")  # this is heterogenous
     logger.info("%s", socket.gethostname())
@@ -267,7 +269,7 @@ def load_adult():
     return X_train, y_train, X_test, y_test
 
 
-def load_adult_short():
+def load_adult_short() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     seed_number = 0
     np.random.seed(seed_number)
 
@@ -275,7 +277,7 @@ def load_adult_short():
 
     with open(DATA_DIR / "adult" / "adult.p", "rb") as f:
         u = pickle._Unpickler(f)
-        u.encoding = "latin1"
+        u.encoding = "latin1"  # type: ignore[attr-defined]  # typeshed omits _Unpickler.encoding
         data = u.load()
         y_tot, x_tot = data
 
