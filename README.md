@@ -41,6 +41,14 @@ Common option: `--seed N` (`bif`, `bif-train`, `bif-mnist`) fixes the random see
 Without it `bif` and `bif-train` are not seeded and a single run varies between runs;
 `bif-mnist` defaults to `--seed 5`.
 
+`bif --runs_num N` (default 1) performs N runs in one process with seeds `s, s+1, …, s+N-1`,
+where `s` is `--seed` (default 0 when `N > 1`), and logs a summary line
+(`mcc over N runs (seeds s..s+N-1): mean ± std [values]`; `accuracy` for real-world datasets).
+Switch checkpoints and rankings get a `_seed_N` suffix, so runs with different seeds never overwrite
+each other, and every row of the results CSV ends with the seed (`-` when unseeded).
+Synthetic data is generated with a fixed numpy seed and model g is the fixed checkpoint from
+`data/checkpoints/`, so the run-to-run variation comes from torch (switch initialisation and training).
+
 ### I. Synthetic tabular datasets:
 
 ```

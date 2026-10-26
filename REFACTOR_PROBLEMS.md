@@ -12,7 +12,7 @@ Skrypt przeniesiony z `src/bif/` do `experiments/` (to launcher, nie część pa
 
 ## Inne zachowania zostawione bez zmian (kod z papera)
 
-- `--runs_num` w `bif.run` jest parsowany, ale nie używany (pętla po przebiegach istniała tylko w `featimp.py`).
+- `--runs_num` w `bif.run` jest teraz używany (pętla po seedach s..s+N-1, domyślnie 1). `featimp.py` jako skrypt zachowuje własne `--runs_num` (domyślnie 2).
 - `--seed` jest zaimplementowany w `bif` i `bif-train` (domyślnie `None`, czyli torch nieseedowany – wynik pojedynczego przebiegu się waha, xor: mcc 0.30–1.0; z `--seed 0` xor daje mcc 0.3476388888888889). Wyjątek: `bif-mnist` miał już `--seed` z domyślną wartością 5 i ją zachowuje (żeby nie zmieniać dotychczasowej powtarzalności).
 - `train_network.py --mode test` wcześniej zawsze padał; po naprawie `Xtst_means` liczone jest z przekazanego `Xtst`, co dla datasetów rzeczywistych różni się od starego `global`.
 - `sdgym_like` pobiera `intrusion` z `http://sdgym.s3.amazonaws.com/datasets/` – dostępność URL niezweryfikowana.

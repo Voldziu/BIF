@@ -58,3 +58,21 @@ def test_seed_in_checkpoint_name_and_csv(tmp_path: Path) -> None:
     assert fresh
     last_row = (OUTPUTS_DIR / "results" / "grad_results_xor.csv").read_text().splitlines()[-1]
     assert last_row.split(",")[-1].strip() == "7"
+
+
+def test_runs_num_loops_over_seeds(tmp_path: Path) -> None:
+    out = subprocess.run(
+        [sys.executable, "-m", "bif.run", "--dataset", "xor", "--runs_num", "2", "--seed", "0"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    text = out.stderr + out.stdout
+    mccs = [float(m) for m in re.findall(r"INFO bif\.featimp: mcc: (\S+)", text)]
+    assert len(mccs) == 2
+    assert mccs[0] == XOR_SEED0_MCC
+    assert re.search(r"mcc over 2 runs \(seeds 0\.\.1\)", text)
+    ckpts = {p.name for p in (OUTPUTS_DIR / "checkpoints_bif").glob("switches_xor_*")}
+    assert any(n.endswith("_seed_0.pt") for n in ckpts)
+    assert any(n.endswith("_seed_1.pt") for n in ckpts)

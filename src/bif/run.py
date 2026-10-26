@@ -1,4 +1,5 @@
 import argparse
+import copy
 import os
 import sys
 from datetime import UTC, datetime
@@ -51,7 +52,7 @@ def get_args() -> argparse.Namespace:
     parser.add_argument("--load_params", default=1, type=int)
 
     parser.add_argument("--ktop_real", default=3, type=int)
-    parser.add_argument("--runs_num", default=5, type=int)
+    parser.add_argument("--runs_num", default=1, type=int)
 
     # training a mdel
     parser.add_argument("--mode", default="train")  # test, train
@@ -117,8 +118,7 @@ def write_to_csv(args: argparse.Namespace, accuracy: float, date: str) -> None:
         )
 
 
-def main() -> None:
-    args = get_args()
+def run_once(args: argparse.Namespace) -> float | None:
     set_seed(args.seed)
     torch.set_printoptions(precision=4, sci_mode=False)  # type: ignore[no-untyped-call]  # torch's set_printoptions is untyped
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -178,7 +178,7 @@ def main() -> None:
     # TEST SWITCHES (BOTH LOCAL AND GLOBAL)
 
     if not args.test_switches:
-        return
+        return None
 
     logger.info("Testing:")
 
@@ -243,6 +243,33 @@ def main() -> None:
     logger.info("%s", date_time)
 
     write_to_csv(args, accuracy, date)
+    return accuracy
+
+
+def main() -> None:
+    args = get_args()
+    runs = args.runs_num
+    first_seed = args.seed if args.seed is not None else (0 if runs > 1 else None)
+    results: list[float] = []
+    for i in range(runs):
+        run_args = copy.copy(args)
+        run_args.seed = None if first_seed is None else first_seed + i
+        accuracy = run_once(run_args)
+        if accuracy is not None:
+            results.append(accuracy)
+    if runs > 1 and len(results) > 1:
+        metric = "mcc" if args.dataset in synthetic else "accuracy"
+        assert first_seed is not None
+        logger.info(
+            "%s over %d runs (seeds %d..%d): %.4f ± %.4f %s",
+            metric,
+            len(results),
+            first_seed,
+            first_seed + runs - 1,
+            np.mean(results),
+            np.std(results, ddof=1),
+            results,
+        )
 
 
 if __name__ == "__main__":
