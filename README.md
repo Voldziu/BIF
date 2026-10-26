@@ -19,7 +19,7 @@ from any directory; all paths are resolved relative to the repository, not to th
 - `data/` – data files only: `adult/`, `synthetic/`, `Kaggle_Credit/`, `sdgym/`, `MNIST/`,
   pre-trained models in `data/checkpoints/` and `data/rankings/global_ranks`.
 - `outputs/` – everything the code produces (ignored by git): `checkpoints_bif/`, `rankings/`,
-  `results/` and `logs/` (a log file per run; the console shows the `INFO` level).
+  `results/` and `logs/` (`logs/bif.log`, all runs appended; the console shows the `INFO` level).
 - `experiments/` – benchmark methods (`experiments/comparison_methods/`) and trade-off experiments (`trade_offs/`).
 
 ## Running the experiments
