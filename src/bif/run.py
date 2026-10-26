@@ -8,7 +8,7 @@ import numpy as np
 import torch
 import yaml
 
-from bif.featimp import test_get_switches, test_pruned, test_pruned_syn, train_switches
+from bif.featimp import seed_suffix, test_get_switches, test_pruned, test_pruned_syn, train_switches
 from bif.paths import CHECKPOINTS_DIR, OUTPUTS_DIR
 from bif.train_network import get_data, get_net
 from bif.train_network import train as train_network
@@ -113,7 +113,7 @@ def write_to_csv(args: argparse.Namespace, accuracy: float, date: str) -> None:
     filename = results_dir / f"grad_results_{args.dataset}.csv"
     with open(filename, "a+") as file:
         file.write(
-            f"{args.point_estimate}, {args.switch_nn}, {args.kl_term}, {args.alpha}, {args.batch}, {args.epochs}, {args.lr}, {args.num_Dir_samples},-,-,{accuracy},-,{date}\n"
+            f"{args.point_estimate}, {args.switch_nn}, {args.kl_term}, {args.alpha}, {args.batch}, {args.epochs}, {args.lr}, {args.num_Dir_samples},-,-,{accuracy},-,{date},{args.seed if args.seed is not None else '-'}\n"
         )
 
 
@@ -209,7 +209,7 @@ def main() -> None:
                 OUTPUTS_DIR
                 / "rankings"
                 / "global"
-                / f"global_{args.dataset}_pointest_{args.point_estimate}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}.pt"
+                / f"global_{args.dataset}_pointest_{args.point_estimate}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}{seed_suffix(args)}.pt"
             )
         else:
             global_switch_path = switch_path

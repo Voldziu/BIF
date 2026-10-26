@@ -242,6 +242,11 @@ def shuffle_data(
     return shuffled_y, shuffled_x, shuffled_datatypes
 
 
+def seed_suffix(args: argparse.Namespace) -> str:
+    seed = getattr(args, "seed", None)
+    return "" if seed is None else f"_seed_{seed}"
+
+
 def train_switches(
     args: argparse.Namespace,
     loaded_model: np.ndarray,
@@ -378,7 +383,7 @@ def train_switches(
                 / "rankings"
                 / "global"
                 / (
-                    f"global_{args.dataset}_pointest_{args.point_estimate}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}.pt"
+                    f"global_{args.dataset}_pointest_{args.point_estimate}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}{seed_suffix(args)}.pt"
                 )
             )
             torch.save(S_global_final, switches_path)
@@ -408,7 +413,7 @@ def train_switches(
             # the whole model, switches and network
             switch_model_path = os.path.join(
                 OUTPUTS_DIR / "checkpoints_bif",
-                f"switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}.pt",
+                f"switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}{seed_suffix(args)}.pt",
             )
             torch.save(model.state_dict(), switch_model_path)
 
@@ -416,7 +421,7 @@ def train_switches(
             # the whole model, called switches_path, network to ge switches, too since its necessary for local setting
             switches_path = os.path.join(
                 OUTPUTS_DIR / "checkpoints_bif",
-                f"switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}_samp_{args.num_Dir_samples}.pt",
+                f"switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}_samp_{args.num_Dir_samples}{seed_suffix(args)}.pt",
             )
             torch.save(model.state_dict(), switches_path)
 
@@ -448,7 +453,7 @@ def test_get_switches(
     if switch_model_path is None:
         path: str | Path = os.path.join(
             OUTPUTS_DIR / "checkpoints_bif",
-            f"switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}_samp_{args.num_Dir_samples}.pt",
+            f"switches_{args.dataset}_batch_{args.batch}_lr_{args.lr}_epochs_{args.epochs}_alpha_{args.alpha}_samp_{args.num_Dir_samples}{seed_suffix(args)}.pt",
         )
     else:
         path = switch_model_path

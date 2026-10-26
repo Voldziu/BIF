@@ -1,7 +1,10 @@
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+from bif.paths import OUTPUTS_DIR
 
 # Reference from commit 6b2dbb1 (before the refactor): xor with torch.manual_seed(0).
 XOR_SEED0_MCC = 0.3476388888888889
@@ -20,3 +23,38 @@ def test_xor_seed0_mcc(tmp_path: Path) -> None:
     assert m is not None
     mcc = float(m.group(1))
     assert mcc == XOR_SEED0_MCC
+
+
+def test_seed_in_checkpoint_name_and_csv(tmp_path: Path) -> None:
+    start = time.time()
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "bif.run",
+            "--dataset",
+            "xor",
+            "--seed",
+            "7",
+            "--load_params",
+            "0",
+            "--epochs",
+            "1",
+            "--num_Dir_samples",
+            "20",
+            "--switch_nn",
+            "1",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    fresh = [
+        p
+        for p in (OUTPUTS_DIR / "checkpoints_bif").glob("switches_xor_*_seed_7.pt")
+        if p.stat().st_mtime >= start
+    ]
+    assert fresh
+    last_row = (OUTPUTS_DIR / "results" / "grad_results_xor.csv").read_text().splitlines()[-1]
+    assert last_row.split(",")[-1].strip() == "7"
