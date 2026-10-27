@@ -16,8 +16,10 @@ __pycache__/
 outputs/
 *.log
 
-# generated synthetic datasets and downloaded sdgym / MNIST data
+# generated synthetic datasets and downloaded data (sdgym/intrusion, MNIST, credit, covtype)
 data/synthetic/*
 !data/synthetic/nonlinear_additive/
 data/sdgym/
 data/MNIST/
+data/Kaggle_Credit/
+data/covtype/
