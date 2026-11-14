@@ -11,7 +11,6 @@ logger = get_logger(__name__)
 
 
 def generate_XOR_labels(X: np.ndarray) -> np.ndarray:
-
     # sign = lambda a : (a>0)*1 - (a<0)*1
     #
     #
@@ -42,7 +41,6 @@ def generate_XOR_labels(X: np.ndarray) -> np.ndarray:
 
 
 def generate_subtract_labels(X: np.ndarray) -> np.ndarray:
-
     # sign = lambda a : (a>0)*1 - (a<0)*1
     #
     #
@@ -95,7 +93,10 @@ def generate_additive_labels(X: np.ndarray) -> np.ndarray:
 
 
 def generate_data(
-    n: int = 100, datatype: str = "", seed: int = 0, val: bool = False
+    n: int = 100,
+    datatype: str = "",
+    seed: int = 0,
+    val: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
     """
     Generate data (X,y)
@@ -177,9 +178,9 @@ def generate_data(
 
 
 def generate_data_forinvasecode(
-    n: int, datatype: str
+    n: int,
+    datatype: str,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
-
     if (
         datatype == "xor"
         or datatype == "subtract"
@@ -268,9 +269,10 @@ def generate_ground_truth(x: np.ndarray, data_type: str, rand_vector: np.ndarray
 
 
 def generate_invase(
-    n: int = 100, data_type: str = "", seed: int = 0
+    n: int = 100,
+    data_type: str = "",
+    seed: int = 0,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-
     np.random.seed(seed)
 
     x = np.random.randn(n, 11)
@@ -293,7 +295,7 @@ def generate_invase(
         logit = np.exp(np.sum(x[:, 2:6] ** 2, axis=1) - 4.0)
     elif data_type == "syn3":
         logit = np.exp(
-            -10 * np.sin(0.2 * x[:, 6]) + abs(x[:, 7]) + x[:, 8] + np.exp(-x[:, 9]) - 2.4
+            -10 * np.sin(0.2 * x[:, 6]) + abs(x[:, 7]) + x[:, 8] + np.exp(-x[:, 9]) - 2.4,
         )
     elif data_type == "syn4":
         logit1 = np.exp(x[:, 0] * x[:, 1])
@@ -301,19 +303,19 @@ def generate_invase(
     elif data_type == "syn5":
         logit1 = np.exp(x[:, 0] * x[:, 1])
         logit2 = np.exp(
-            -10 * np.sin(0.2 * x[:, 6]) + abs(x[:, 7]) + x[:, 8] + np.exp(-x[:, 9]) - 2.4
+            -10 * np.sin(0.2 * x[:, 6]) + abs(x[:, 7]) + x[:, 8] + np.exp(-x[:, 9]) - 2.4,
         )
     elif data_type == "syn6":
         logit1 = np.exp(np.sum(x[:, 2:6] ** 2, axis=1) - 4.0)
         logit2 = np.exp(
-            -10 * np.sin(0.2 * x[:, 6]) + abs(x[:, 7]) + x[:, 8] + np.exp(-x[:, 9]) - 2.4
+            -10 * np.sin(0.2 * x[:, 6]) + abs(x[:, 7]) + x[:, 8] + np.exp(-x[:, 9]) - 2.4,
         )
 
     elif data_type == "total":
         logit1 = np.exp(x[:, 0] * x[:, 1])
         logit2 = np.exp(np.sum(x[:, 2:6] ** 2, axis=1) - 4.0)
         logit3 = np.exp(
-            -10 * np.sin(0.2 * x[:, 6]) + abs(x[:, 7]) + x[:, 8] + np.exp(-x[:, 9]) - 2.4
+            -10 * np.sin(0.2 * x[:, 6]) + abs(x[:, 7]) + x[:, 8] + np.exp(-x[:, 9]) - 2.4,
         )
 
         # For syn4, syn5 and syn6 only
@@ -377,7 +379,8 @@ def generate_invase(
 
 
 def create_data(
-    datatype: str, n: int = 1000
+    datatype: str,
+    n: int = 1000,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray | None, int]:
     # from make_data import generate_data
     # from bif.data.make_synthetic_datasets import generate_invase
@@ -413,7 +416,9 @@ def create_data(
         else:
             x_train, y_train, _ = generate_invase(n=8000, data_type=datatype, seed=0)  # 10**6
             x_val, y_val, datatypes_val = generate_invase(
-                n=2000, data_type=datatype, seed=1
+                n=2000,
+                data_type=datatype,
+                seed=1,
             )  # 10**5
 
         y_train = np.argmax(y_train, axis=1)

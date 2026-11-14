@@ -23,3 +23,5 @@ data/sdgym/
 data/MNIST/
 data/Kaggle_Credit/
 data/covtype/
+
+.DS_Store
