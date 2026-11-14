@@ -1,0 +1,43 @@
+schema: spec-driven
+
+context: |
+  Language: pl
+  All artifacts must be written in pl.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  ## Projekt
+  Praca magisterska: odtworzenie i unowocześnienie eksperymentów z papera
+  "Bayesian Importance of Features (BIF)" – Adamczewski, Harder, Park,
+  arXiv:2010.13872v2 (JMLR), PDF w docs-paper/2010.13872v2.pdf.
+  BIF modeluje ważność cech rozkładem Dirichleta uczonym przybliżonym wnioskowaniem
+  bayesowskim na zamrożonym modelu g: globalnie (wektor ważności) albo lokalnie
+  (sieć ważności per instancja). Eksperymenty: syntetyczne (MCC; Tabela 1, Rys. 2),
+  rzeczywiste tabelaryczne (accuracy dla top-k cech), MNIST 3 vs 8 łatki (Tabela 3),
+  trade-off fairness (Rys. 3) i privacy (Rys. 4); porównania z L2X, INVASE, LIME, SHAP.
+  Cele pracy: odtworzyć wyniki papera, unowocześnić kod, dodać nowe metody
+  wyjaśniania/ważności cech i porównać je z BIF.
+
+  ## Repozytorium
+  Fork kodu autorów; gałąź bazowa master (commit 7824b50 = kod z papera),
+  praca na gałęzi refactor. Python 3.12 + uv, pakiet w src/bif (komendy bif,
+  bif-train, bif-mnist, bif-mnist-posthoc), dane w data/, artefakty w outputs/
+  (gitignored), metody porównawcze i trade-offy w experiments/ (TF1/keras,
+  poza lintem i mypy). Ścieżki tylko przez bif.paths, logowanie przez
+  bif.utils.logger.get_logger (bez print).
+
+  ## Zasady
+  - Zmiany porządkowe nie mogą zmieniać wyników: xor z --seed 0 daje
+    MCC = 0.3476388888888889 (test w tests/test_smoke.py). Zmiana, która celowo
+    zmienia wynik, musi to jawnie powiedzieć w proposal.
+  - Błędy w kodzie z papera znalezione przy okazji wpisujemy do REFACTOR_PROBLEMS.md
+    zamiast naprawiać po cichu; naprawa to osobna zmiana.
+  - Bramki: uv run ruff check, uv run mypy (strict), uv run pytest,
+    uv run pre-commit run --all-files.
+  - Historia sprzed OpenSpec: openspec/changes/archive/2026-10-2*-*
+    (retrospektywnie opisane commity z gałęzi refactor) oraz docs/superpowers/.
+
+rules:
+  proposal:
+    - Wskaż, czy zmiana wpływa na wyniki eksperymentów i na które tabele/rysunki papera.
+  design:
+    - Opisz, jak zweryfikowano zgodność wyników (seed, wartość referencyjna).
