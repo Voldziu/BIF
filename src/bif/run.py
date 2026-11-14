@@ -2,8 +2,10 @@ import argparse
 import copy
 import os
 import sys
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
@@ -22,7 +24,7 @@ logger = get_logger(__name__)
 # ARGS
 
 
-def get_args() -> argparse.Namespace:
+def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     # general
     parser.add_argument(
@@ -63,18 +65,47 @@ def get_args() -> argparse.Namespace:
     parser.add_argument("--train_epochs", default=500, type=int)  # 500
     parser.add_argument("--which_net", default="FC")
     parser.add_argument("--seed", default=None, type=int)
-    # parse
-    args = parser.parse_args()
+    return parser
 
+
+def load_dataset_params(dataset: str) -> dict[str, Any]:
+    """Hyperparameters of `dataset` from `params.yml` (empty dict when it has no entry)."""
+    with open(Path(__file__).parent / "utils" / "params.yml") as f:
+        opt = yaml.safe_load(f)
+    params: dict[str, Any] = dict(opt.get(dataset) or {})
+    return params
+
+
+def apply_params(args: argparse.Namespace) -> None:
+    for key, value in load_dataset_params(args.dataset).items():
+        setattr(args, key, value)
+    logger.debug("arguments: %s", args)
+
+
+def build_args(
+    overrides: dict[str, Any] | None = None, load_params: bool = True
+) -> argparse.Namespace:
+    """Arguments of `bif` without reading `sys.argv`.
+
+    Starts from the parser defaults, applies `params.yml` for the dataset when `load_params`
+    is true, then the `overrides` (so overrides win over `params.yml`, unlike the CLI).
+    """
+    overrides = overrides or {}
+    args = make_parser().parse_args([])
+    if "dataset" in overrides:
+        args.dataset = overrides["dataset"]
+    args.load_params = int(load_params)
+    if load_params:
+        apply_params(args)
+    for key, value in overrides.items():
+        setattr(args, key, value)
+    return args
+
+
+def get_args() -> argparse.Namespace:
+    args = make_parser().parse_args()
     if args.load_params:
-        with open(Path(__file__).parent / "utils" / "params.yml") as f:
-            opt = yaml.safe_load(f)
-        for key, params in opt.items():
-            if key == args.dataset:
-                for key, value in params.items():
-                    setattr(args, key, value)
-        logger.debug("arguments: %s", args)
-
+        apply_params(args)
     return args
 
 
@@ -118,7 +149,21 @@ def write_to_csv(args: argparse.Namespace, accuracy: float, date: str) -> None:
         )
 
 
-def run_once(args: argparse.Namespace) -> float | None:
+@dataclass
+class Switches:
+    """Importance switches S of one trained BIF model plus what is needed to evaluate them."""
+
+    S: torch.Tensor
+    inputs_test_samp: torch.Tensor
+    datatypes_test_samp_arg: np.ndarray | None
+    Xtst: np.ndarray
+    ytst: np.ndarray
+    datatypes_tst: np.ndarray | None
+    saved_model_path: str
+
+
+def compute_switches(args: argparse.Namespace) -> Switches | None:
+    """Data, model g, switch training and S for one run (seeds first); `None` without testing."""
     set_seed(args.seed)
     torch.set_printoptions(precision=4, sci_mode=False)  # type: ignore[no-untyped-call]  # torch's set_printoptions is untyped
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -224,15 +269,34 @@ def run_once(args: argparse.Namespace) -> float | None:
         inputs_test_samp = torch.Tensor(Xtst)
         datatypes_test_samp_arg = None
 
+    return Switches(
+        S=S,
+        inputs_test_samp=inputs_test_samp,
+        datatypes_test_samp_arg=datatypes_test_samp_arg,
+        Xtst=Xtst,
+        ytst=ytst,
+        datatypes_tst=datatypes_tst,
+        saved_model_path=saved_model_path,
+    )
+
+
+def evaluate(args: argparse.Namespace, sw: Switches, ktop: int) -> float:
+    """MCC (synthetic) or accuracy on the top-`ktop` features (real data); appends to the CSV."""
     if args.dataset in synthetic:
         # mcc how many important features have been detected (true positive features)
         accuracy = test_pruned_syn(
-            S, args, Xtst, ytst, datatypes_tst, datatypes_test_samp_arg, synthetic
+            sw.S,
+            args,
+            sw.Xtst,
+            sw.ytst,
+            sw.datatypes_tst,
+            sw.datatypes_test_samp_arg,
+            synthetic,
         )
     else:
         # classification accuracy with a subset of features
         accuracy = test_pruned(
-            S, inputs_test_samp, args.ktop_real, saved_model_path, Xtst, ytst, args
+            sw.S, sw.inputs_test_samp, ktop, sw.saved_model_path, sw.Xtst, sw.ytst, args
         )
 
     logger.info("Tested on the subset of features chosen for each instance")
@@ -244,6 +308,25 @@ def run_once(args: argparse.Namespace) -> float | None:
 
     write_to_csv(args, accuracy, date)
     return accuracy
+
+
+def run_once(args: argparse.Namespace) -> float | None:
+    sw = compute_switches(args)
+    if sw is None:
+        return None
+    return evaluate(args, sw, args.ktop_real)
+
+
+def run_multi_k(args: argparse.Namespace, ktops: list[int]) -> dict[int, float] | None:
+    """One switch training, evaluated for every k in `ktops` on the same S.
+
+    Evaluation consumes no RNG that affects the result, so each value equals `run_once` with
+    `ktop_real=k` and the same seed. Synthetic datasets ignore k (MCC on the true features).
+    """
+    sw = compute_switches(args)
+    if sw is None:
+        return None
+    return {k: evaluate(args, sw, k) for k in ktops}
 
 
 def main() -> None:

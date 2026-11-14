@@ -21,7 +21,7 @@ from any directory; all paths are resolved relative to the repository, not to th
 - `outputs/` – everything the code produces (ignored by git): `checkpoints_bif/`, `rankings/`,
   `results/` and `logs/` (`logs/bif.log`, all runs appended; the console shows the `INFO` level).
 - `experiments/` – benchmark methods (`experiments/comparison_methods/`) and trade-off experiments (`trade_offs/`).
-- `tests/` – `uv run pytest` runs a smoke test (xor with `--seed 0` must give mcc 0.3476…; ~30 s).
+- `tests/` – `uv run pytest` runs the tests, incl. a smoke test (xor with `--seed 0` must equal the per-machine reference in `tests/reference_values.json`).
 
 ### Development
 
@@ -69,6 +69,15 @@ https://www.dropbox.com/sh/ulzz7pca1wwgj6e/AACe5cNveQW_HH0TXGUb9Gnua?dl=0
 https://www.dropbox.com/sh/kmox79wf4oc5nii/AADxJemXraWhFGm3kcl64Ckha?dl=0
 The adult dataset is in the git repository (`data/adult/`).
 
+If Dropbox is not reachable, the credit dataset is also on OpenML (dataset 1597, the same 284807
+transactions). Download `dataset_1597.pq` from https://data.openml.org/datasets/0000/1597/dataset_1597.pq
+and convert it once (OpenML stores `Class` as text, the loader expects integers):
+
+```
+mkdir -p data/Kaggle_Credit
+uv run --with pyarrow python -c "import pandas as pd; df = pd.read_parquet('dataset_1597.pq'); df['Class'] = df['Class'].astype(int); df.to_csv('data/Kaggle_Credit/creditcard.csv', index=False)"
+```
+
 ```
 uv run bif --dataset adult_short
 ```
@@ -106,6 +115,45 @@ The classifier is saved in `data/checkpoints/bin_mnist_classifiers/` (a pre-trai
 ```
 uv run bif-mnist
 ```
+
+### IV. Reproducing the paper results (BIF rows of section 5)
+
+`bif-reproduce` runs every BIF cell of Tables 1, 2 and 4 of the paper (Syn1-6 global / inst-samp /
+inst-pe; adult and credit local and global for k = 1, 3, 5; MNIST 3 vs 8 for k = 1..5) on seeds
+0..4, compares the means with the paper and writes `docs/reproduction/bif-paper-results.md`.
+Intrusion, Diabetes and the benchmark methods are not included.
+
+```
+uv run bif-reproduce --list                        # the cells, no computation
+caffeinate -i uv run bif-reproduce --cells all     # all cells (macOS: keep the machine awake)
+uv run bif-reproduce --cells table1 --seeds 5      # a subset: table1, table2, mnist, a dataset or cell id
+caffeinate -i uv run bif-reproduce --tune          # grid-tune the cells with status ROZNICA
+uv run bif-reproduce --report                      # only (re)write the report
+```
+
+- Results are appended to `outputs/reproduction/results.jsonl`; an interrupted series resumes
+  where it stopped (`--force` recomputes).
+- Runs execute in parallel on the CPU: `--jobs N` processes (default `cpu_count // threads`),
+  each with `--threads-per-job` torch threads (default 2). The thread count changes floating-point
+  results, so it is fixed for the whole series and stored with every record; with the same thread
+  count `--jobs 1` and `--jobs N` give identical values. The GPU is not used: the models are small
+  and GPU results would not match the CPU reference bit for bit.
+- Variants missing from `params.yml` use the dataset's base hyperparameters with only
+  `switch_nn` / `point_estimate` / `kl_term` changed. `--tune` searches lr x alpha x epochs
+  (18 configurations) on seed 0 for cells that disagree with the paper and reruns the best one on
+  all seeds; it selects on the test set, so tuned results are optimistic and marked as such.
+- Status per cell: tolerance = max(2 * paper sigma, 0.02 MCC / 0.01 accuracy); ZGODNE (within),
+  LEPSZE (above), ROZNICA (below), BRAK (incomplete series).
+- A full base run (110 runs) took 75 min on an Apple M5 Pro (18 cores, `--jobs 9`, 2 threads per job). Every `nonlinear_additive` run
+  rewrites the tracked `data/synthetic/nonlinear_additive/` file; restore it afterwards with
+  `git checkout -- data/synthetic/nonlinear_additive/`.
+- MNIST is downloaded on first use. Behind a TLS-inspecting proxy Python may reject the
+  certificate; point `SSL_CERT_FILE` to a CA bundle that includes the proxy's CA.
+
+Exact values depend on the machine and the torch thread count. The smoke test compares xor with
+`--seed 0` against a per-machine reference in `tests/reference_values.json`; on a new machine it is
+skipped until recorded with `BIF_RECORD_REFERENCE=1 uv run pytest tests/test_smoke.py::test_xor_seed0_mcc`
+(only on code known not to change results).
 
 ## Benchmark methods
 

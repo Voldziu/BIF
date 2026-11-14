@@ -1,0 +1,176 @@
+import argparse
+import os
+from pathlib import Path
+from typing import Any
+
+import pytest
+from reference import check_reference
+
+from bif.reproduce import cli
+from bif.reproduce.cells import Cell, base_hparams, build_matrix, select_cells
+from bif.reproduce.results import grid_hparams, pick_winner
+from bif.reproduce.runner import GroupResult, RunSpec, execute
+from bif.reproduce.store import append_records, hp_hash, read_records
+
+MATRIX = {c.cell_id: c for c in build_matrix()}
+# a short training keeps the runner tests fast; equality checks do not need converged switches
+FAST = {"epochs": 1, "num_Dir_samples": 20}
+
+
+def fast_spec(cell_id: str, seed: int) -> RunSpec:
+    cell = MATRIX[cell_id]
+    return RunSpec(cell, {**base_hparams(cell), **FAST}, seed)
+
+
+def test_matrix() -> None:
+    assert len(MATRIX) == 22
+    assert "t1/syn4/global" not in MATRIX
+    assert {c.variant for c in MATRIX.values() if c.dataset == "syn6"} == {"inst-samp", "inst-pe"}
+    xor_pe = base_hparams(MATRIX["t1/xor/inst-pe"])
+    xor_samp = base_hparams(MATRIX["t1/xor/inst-samp"])
+    assert (xor_pe["switch_nn"], xor_pe["point_estimate"]) == (1, 1)
+    for key in ("lr", "epochs", "batch", "alpha", "num_Dir_samples"):
+        assert xor_pe[key] == xor_samp[key]
+    b1 = base_hparams(MATRIX["t2/credit/local-paper-b1"])
+    assert (b1["point_estimate"], b1["kl_term"]) == (1, 0)
+    assert MATRIX["t2/credit/local-params"].ks == [1, 3, 5]
+
+
+def test_select_cells() -> None:
+    cells = list(MATRIX.values())
+    assert len(select_cells(cells, "table1")) == 15
+    assert len(select_cells(cells, "credit")) == 3
+    assert [c.cell_id for c in select_cells(cells, "t4")] == ["t4/mnist/local"]
+    assert len(select_cells(cells, "all")) == 22
+
+
+def test_resume_skips_done_runs(tmp_path: Path) -> None:
+    results = tmp_path / "r.jsonl"
+    spec = fast_spec("t1/xor/inst-samp", 0)
+    assert execute([spec], jobs=1, threads=2, mnist_jobs=1, results=results) == []
+    n = len(read_records(results))
+    assert n == 1
+    execute([spec], jobs=1, threads=2, mnist_jobs=1, results=results)
+    assert len(read_records(results)) == n  # nothing recomputed
+    execute([spec], jobs=1, threads=2, mnist_jobs=1, results=results, force=True)
+    assert len(read_records(results)) == n + 1
+
+
+def test_runner_matches_bif_reference(tmp_path: Path) -> None:
+    results = tmp_path / "r.jsonl"
+    cell = MATRIX["t1/xor/inst-samp"]
+    execute([RunSpec(cell, base_hparams(cell), 0)], 1, 2, 1, results)
+    (record,) = read_records(results)
+    assert record["threads"] == 2
+    check_reference("xor_seed0_mcc", record["value"], threads=2)
+
+
+def test_dirichlet_summary_for_global(tmp_path: Path) -> None:
+    results = tmp_path / "r.jsonl"
+    execute([fast_spec("t1/xor/global", 0)], 1, 2, 1, results)
+    (record,) = read_records(results)
+    d = record["dirichlet"]
+    assert sum(d["mean"]) == pytest.approx(1.0)
+    assert d["sum_std"] > 0
+
+
+def test_parallel_equals_sequential_and_isolates_errors(tmp_path: Path) -> None:
+    ids = [
+        f"t1/{ds}/{v}" for ds in ("xor", "orange_skin") for v in ("global", "inst-samp", "inst-pe")
+    ]
+    specs = [fast_spec(i, s) for i in ids for s in (0, 1)]
+    seq, par = tmp_path / "seq.jsonl", tmp_path / "par.jsonl"
+    assert execute(specs, 1, 2, 1, seq) == []
+    # a global syn4 run exits inside bif.run; it must not stop the others
+    bad = RunSpec(
+        Cell("t1/syn4/global", "table1", "syn4", "global", "mcc"),
+        fast_spec("t1/xor/global", 0).hparams,
+        0,
+    )
+    errors = execute([*specs, bad], 4, 2, 1, par)
+    assert len(errors) == 1 and "t1/syn4/global" in errors[0]
+
+    def values(path: Path) -> dict[tuple[str, int], float]:
+        return {(r["cell_id"], r["seed"]): r["value"] for r in read_records(path)}
+
+    assert values(seq) == values(par)
+    assert len(values(par)) == len(specs)
+
+
+def test_tune_only_roznica_cells(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """With a fake evaluator: only ROZNICA cells are tuned and the best config runs on all seeds."""
+    results = tmp_path / "r.jsonl"
+    good, bad = MATRIX["t1/orange_skin/inst-samp"], MATRIX["t1/xor/inst-samp"]
+    seeds = [0, 1]
+
+    def fake_value(spec: RunSpec) -> float:
+        if spec.cell is good:
+            return 1.0
+        # xor: base config is far from the paper (ROZNICA); lr=0.05, alpha=1, epochs=10 is best
+        hp = spec.hparams
+        lr_ok, alpha_ok, epochs_ok = hp["lr"] == 0.05, hp["alpha"] == 1, hp["epochs"] == 10
+        return float(0.5 + 0.1 * lr_ok + 0.2 * alpha_ok + 0.15 * epochs_ok)
+
+    def fake_execute(specs: list[RunSpec], *args: Any, **kwargs: Any) -> list[str]:
+        done = {(r["cell_id"], r["hp_hash"], r["seed"]) for r in read_records(results)}
+        recs = [
+            {
+                "cell_id": s.cell.cell_id,
+                "k": None,
+                "seed": s.seed,
+                "value": fake_value(s),
+                "hparams": s.hparams,
+                "hp_hash": s.hp_hash,
+                "hp_source": s.hp_source,
+                "threads": 2,
+            }
+            for s in specs
+            if (s.cell.cell_id, s.hp_hash, s.seed) not in done
+        ]
+        append_records(recs, results)
+        return []
+
+    monkeypatch.setattr(cli, "execute", fake_execute)
+    a = argparse.Namespace(threads_per_job=2, mnist_jobs=1, results=results, force=False)
+    cli.run_base([good, bad], seeds, a, 1)
+    cli.run_tune([good, bad], seeds, a, 1)
+
+    records = read_records(results)
+    grid_cells = {r["cell_id"] for r in records if r["hp_source"] == "grid"}
+    assert grid_cells == {bad.cell_id}
+    winner = pick_winner(bad, records, 2)
+    assert winner is not None
+    assert (winner["lr"], winner["alpha"], winner["epochs"]) == (0.05, 1, 10)
+    winner_seeds = {r["seed"] for r in records if r["hp_hash"] == hp_hash(winner)}
+    assert winner_seeds == set(seeds)
+    assert len(grid_hparams(bad)) == 18
+
+
+def crash_once_group(specs: list[RunSpec], threads: int, commit: str) -> GroupResult:
+    """Kills its process the first time it runs (marker file), then returns fake records."""
+    marker = Path(os.environ["BIF_TEST_CRASH_MARKER"])
+    if not marker.exists():
+        marker.touch()
+        os._exit(1)
+    return GroupResult(
+        records=[
+            {
+                "cell_id": s.cell.cell_id,
+                "hp_hash": s.hp_hash,
+                "seed": s.seed,
+                "threads": threads,
+                "value": 0.5,
+            }
+            for s in specs
+        ]
+    )
+
+
+def test_dead_worker_groups_are_retried(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BIF_TEST_CRASH_MARKER", str(tmp_path / "crashed"))
+    results = tmp_path / "r.jsonl"
+    specs = [fast_spec(f"t1/{ds}/inst-samp", 0) for ds in ("xor", "orange_skin", "syn4", "syn5")]
+    errors = execute(specs, 2, 2, 1, results, worker=crash_once_group)
+    assert errors == []
+    assert (tmp_path / "crashed").exists()
+    assert {r["cell_id"] for r in read_records(results)} == {s.cell.cell_id for s in specs}

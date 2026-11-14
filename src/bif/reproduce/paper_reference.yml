@@ -1,0 +1,65 @@
+# BIF rows of arXiv:2010.13872v2, section 5 and appendices A-C, as fractions.
+# Table 1/2 (%) / 100; Table 3 sigma (MCC) as printed; Table 5 sigma (%) / 100.
+# sigma: null means the paper gives no sigma (the minimum threshold is the only tolerance).
+---
+table1:  # MCC, average over 5 runs; sigma from Table 3
+  xor:  # Syn1
+    global: {value: 1.000, sigma: 0.0, source: "Tab.1 Syn1 BIF (global); Tab.3 BIF (gl, samp)"}
+    inst-samp: {value: 1.000, sigma: 0.0, source: "Tab.1 Syn1 BIF (inst, samp); Tab.3"}
+    inst-pe: {value: 1.000, sigma: 0.0, source: "Tab.1 Syn1 BIF (inst, pe); Tab.3"}
+  orange_skin:  # Syn2
+    global: {value: 1.000, sigma: 0.0, source: "Tab.1 Syn2 BIF (global); Tab.3 BIF (gl, samp)"}
+    inst-samp: {value: 1.000, sigma: 0.0, source: "Tab.1 Syn2 BIF (inst, samp); Tab.3"}
+    inst-pe: {value: 1.000, sigma: 0.0, source: "Tab.1 Syn2 BIF (inst, pe); Tab.3"}
+  nonlinear_additive:  # Syn3
+    global: {value: 0.850, sigma: 0.201, source: "Tab.1 Syn3 BIF (global); Tab.3 BIF (gl, samp)"}
+    inst-samp: {value: 0.936, sigma: 0.107, source: "Tab.1 Syn3 BIF (inst, samp); Tab.3"}
+    inst-pe: {value: 0.829, sigma: 0.201, source: "Tab.1 Syn3 BIF (inst, pe); Tab.3"}
+  syn4:
+    inst-samp: {value: 0.819, sigma: 0.019, source: "Tab.1 Syn4 BIF (inst, samp); Tab.3"}
+    inst-pe: {value: 0.840, sigma: 0.015, source: "Tab.1 Syn4 BIF (inst, pe); Tab.3"}
+  syn5:
+    inst-samp: {value: 0.860, sigma: 0.010, source: "Tab.1 Syn5 BIF (inst, samp); Tab.3"}
+    inst-pe: {value: 0.790, sigma: 0.061, source: "Tab.1 Syn5 BIF (inst, pe); Tab.3"}
+  syn6:
+    inst-samp: {value: 0.852, sigma: 0.025, source: "Tab.1 Syn6 BIF (inst, samp); Tab.3"}
+    inst-pe: {value: 0.856, sigma: 0.093, source: "Tab.1 Syn6 BIF (inst, pe); Tab.3"}
+
+table2:  # accuracy on top-k features; sigma from Table 5
+  adult_short:
+    local:
+      1: {value: 0.800, sigma: 0.01547, source: "Tab.2 Adult Local BIF k=1; Tab.5"}
+      3: {value: 0.818, sigma: 0.00581, source: "Tab.2 Adult Local BIF k=3; Tab.5"}
+      5: {value: 0.823, sigma: 0.00655, source: "Tab.2 Adult Local BIF k=5 (printed '82,3'); Tab.5"}
+    global:
+      1: {value: 0.782, sigma: 0.01220, source: "Tab.2 Adult Global BIF k=1; Tab.5"}
+      3: {value: 0.765, sigma: 0.0588, source: "Tab.2 Adult Global BIF k=3; Tab.5"}
+      5: {value: 0.824, sigma: 0.0, source: "Tab.2 Adult Global BIF k=5; Tab.5"}
+  credit:
+    local:
+      1: {value: 0.905, sigma: 0.03804, source: "Tab.2 Credit Local BIF k=1; Tab.5"}
+      3: {value: 0.929, sigma: 0.01217, source: "Tab.2 Credit Local BIF k=3; Tab.5"}
+      5: {value: 0.941, sigma: 0.02737, source: "Tab.2 Credit Local BIF k=5; Tab.5"}
+    global:
+      1: {value: 0.961, sigma: 0.01579, source: "Tab.2 Credit Global BIF k=1; Tab.5"}
+      3: {value: 0.949, sigma: 0.00839, source: "Tab.2 Credit Global BIF k=3; Tab.5"}
+      5: {value: 0.949, sigma: 0.00200, source: "Tab.2 Credit Global BIF k=5; Tab.5"}
+
+mnist:  # post-hoc accuracy, digits 3 vs 8, 4x4 patches; Table 4 / Fig. 3 (left)
+  1: {value: 0.788, sigma: 0.038, source: "Tab.4 BIF k=1"}
+  2: {value: 0.937, sigma: 0.039, source: "Tab.4 BIF k=2"}
+  3: {value: 0.973, sigma: 0.008, source: "Tab.4 BIF k=3"}
+  4: {value: 0.980, sigma: 0.005, source: "Tab.4 BIF k=4"}
+  5: {value: 0.981, sigma: 0.004, source: "Tab.4 BIF k=5"}
+
+fig2:  # informational only, not part of the agreement criterion
+  xor:
+    weights: [0.4986, 0.5015]
+    source: "Appendix C, global weights of Syn1"
+  orange_skin:
+    weights: [0.2585, 0.2490, 0.2451, 0.2449]
+    sum_sigma: 0.25
+    source: "Fig.2 caption (sum sigma) and Appendix C (weights), Syn2"
+  nonlinear_additive:
+    sum_sigma: 0.49
+    source: "Fig.2 caption, Syn3"

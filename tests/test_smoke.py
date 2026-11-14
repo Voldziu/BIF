@@ -5,11 +5,9 @@ import time
 from pathlib import Path
 
 import pytest
+from reference import check_reference
 
 from bif.paths import DATA_DIR, OUTPUTS_DIR
-
-# Reference from commit 6b2dbb1 (before the refactor): xor with torch.manual_seed(0).
-XOR_SEED0_MCC = 0.3476388888888889
 
 
 def test_xor_seed0_mcc(tmp_path: Path) -> None:
@@ -24,7 +22,7 @@ def test_xor_seed0_mcc(tmp_path: Path) -> None:
     m = re.search(r"mcc: (\S+)", out.stderr + out.stdout)
     assert m is not None
     mcc = float(m.group(1))
-    assert mcc == XOR_SEED0_MCC
+    check_reference("xor_seed0_mcc", mcc)
 
 
 def test_seed_in_checkpoint_name_and_csv(tmp_path: Path) -> None:
@@ -73,7 +71,7 @@ def test_runs_num_loops_over_seeds(tmp_path: Path) -> None:
     text = out.stderr + out.stdout
     mccs = [float(m) for m in re.findall(r"INFO bif\.featimp: mcc: (\S+)", text)]
     assert len(mccs) == 2
-    assert mccs[0] == XOR_SEED0_MCC
+    check_reference("xor_seed0_mcc", mccs[0])
     assert re.search(r"mcc over 2 runs \(seeds 0\.\.1\)", text)
     ckpts = {p.name for p in (OUTPUTS_DIR / "checkpoints_bif").glob("switches_xor_*")}
     assert any(n.endswith("_seed_0.pt") for n in ckpts)

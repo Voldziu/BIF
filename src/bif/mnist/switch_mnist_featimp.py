@@ -127,7 +127,8 @@ def local_switch_eval(
     device: pt.device,
     use_cuda: bool,
     test_batch_size: int,
-) -> None:
+) -> list[float]:
+    """Post-hoc accuracies for each k in `select_k` (comma-separated); also logged."""
     x_ts, y_ts, ts_selection, _phis = switch_select_data(selector, test_loader, device)
     accs: list[float] = []
 
@@ -142,6 +143,7 @@ def local_switch_eval(
             acc = test_posthoc_acc(label_a, label_b, select_test_loader, device)
             accs.append(acc)
         logger.info("accuracies: %s", accs)
+        return accs
     elif select_k == "mode":
         pass
         # modes =
@@ -149,11 +151,12 @@ def local_switch_eval(
         # select_test_loader = make_select_loader(x_ts_select, y_ts, False, test_batch_size, use_cuda)
         # acc = test_posthoc_acc(label_a, label_b, select_test_loader, device)
         # accs.append(acc)
+        return accs
     else:
         raise ValueError
 
 
-def parse_args() -> argparse.Namespace:
+def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--test-batch-size", type=int, default=1000)
@@ -171,11 +174,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--big-selector", action="store_true", default=True)
     # parser.add_argument("--freeze-classifier", default=True)
     # parser.add_argument("--patch-selection", default=True)
+    return parser
 
-    return parser.parse_args()
+
+def parse_args() -> argparse.Namespace:
+    return make_parser().parse_args()
 
 
-def do_featimp_exp(ar: argparse.Namespace) -> None:
+def do_featimp_exp(ar: argparse.Namespace) -> list[float]:
     use_cuda = not ar.no_cuda and pt.cuda.is_available()
     device = pt.device("cuda" if use_cuda else "cpu")
     # train_loader, test_loader = load_mnist_data(use_cuda, ar.batch_size, ar.test_batch_size)
@@ -201,7 +207,7 @@ def do_featimp_exp(ar: argparse.Namespace) -> None:
 
     train_selector(model, train_loader, ar.switch_epochs, ar.switch_lr, device)
     logger.info("Finished Training Selector")
-    local_switch_eval(
+    return local_switch_eval(
         selector,
         test_loader,
         ar.label_a,

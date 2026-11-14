@@ -24,12 +24,19 @@ Komenda `bif-mnist` SHALL zachować domyślny `--seed 5` z kodu papera.
 - **THEN** przebieg używa seeda 5
 
 ### Requirement: Niezmienność obliczeń
-Zmiany porządkowe MUST NOT zmieniać algorytmu, domyślnych hiperparametrów ani kolejności zużycia RNG. Wartością referencyjną jest xor z `--seed 0` (równoważnie `torch.manual_seed(0)` na commicie `6b2dbb1`): MCC = 0.3476388888888889.
+Zmiany porządkowe MUST NOT zmieniać algorytmu, domyślnych hiperparametrów ani kolejności zużycia RNG. Wartością referencyjną jest MCC dla xor z `--seed 0`, zapisane osobno dla każdej maszyny w pliku referencji w repozytorium. Kluczem jest odcisk środowiska: system, architektura, procesor, wersja torch i liczba wątków torch. Wynik zależy od tych czynników przez kolejność redukcji float. Historyczna wartość z maszyny autora refaktoru (commit `6b2dbb1`) to 0.3476388888888889. Nową maszynę dodaje się jawnie, uruchamiając kod, o którym wiadomo, że nie zmienia wyników.
 
 #### Scenario: Wartość referencyjna xor
-- **WHEN** uruchomiono `bif --dataset xor --seed 0` z domyślnymi parametrami
-- **THEN** zalogowane MCC wynosi dokładnie 0.3476388888888889
+- **WHEN** na maszynie zapisanej w pliku referencji uruchomiono `bif --dataset xor --seed 0` z domyślnymi parametrami
+- **THEN** zalogowane MCC jest dokładnie równe wartości zapisanej dla tego odcisku środowiska
 
+#### Scenario: Maszyna bez referencji
+- **WHEN** test wartości referencyjnej jest uruchamiany na maszynie, której odcisku nie ma w pliku referencji
+- **THEN** test jest pomijany z komunikatem, jak dopisać referencję, i nie przechodzi po cichu
+
+#### Scenario: Dopisanie referencji
+- **WHEN** użytkownik uruchamia test z jawnym przełącznikiem zapisu referencji
+- **THEN** wartość MCC i odcisk środowiska zostają dopisane do pliku referencji, bez nadpisywania istniejących wpisów
 ### Requirement: Seria przebiegów
 `bif --runs_num N` (domyślnie 1) SHALL wykonać N przebiegów w jednym procesie z seedami `s, s+1, …, s+N-1`, gdzie `s` to `--seed`, a gdy go nie podano i N > 1, `s = 0`. Przy N = 1 seed MUST pozostać taki, jak podano (także brak seeda).
 

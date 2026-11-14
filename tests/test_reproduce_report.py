@@ -1,0 +1,89 @@
+from typing import Any
+
+from bif.reproduce.cells import base_hparams, build_matrix
+from bif.reproduce.report import render
+from bif.reproduce.results import grid_hparams
+from bif.reproduce.store import hp_hash
+
+MATRIX = {c.cell_id: c for c in build_matrix()}
+SEEDS = [0, 1]
+
+
+def rec(
+    cell_id: str, seed: int, value: float, k: int | None = None, **extra: Any
+) -> dict[str, Any]:
+    cell = MATRIX[cell_id]
+    hp = extra.pop("hparams", base_hparams(cell))
+    return {
+        "cell_id": cell_id,
+        "k": k,
+        "seed": seed,
+        "value": value,
+        "hparams": hp,
+        "hp_hash": hp_hash(hp),
+        "hp_source": extra.pop("hp_source", "base"),
+        "threads": 2,
+        "env": "test-env",
+        "git_commit": "abc1234",
+        "timestamp": f"2026-11-14T10:0{seed}:00+00:00",
+        **extra,
+    }
+
+
+def records() -> list[dict[str, Any]]:
+    tuned = grid_hparams(MATRIX["t1/syn4/inst-samp"])[0]
+    return [
+        rec("t1/xor/inst-samp", 0, 1.0),
+        rec("t1/xor/inst-samp", 1, 0.97),
+        rec("t1/syn4/inst-samp", 0, 0.30),
+        rec("t1/syn4/inst-samp", 1, 0.32),
+        *(
+            rec("t1/syn4/inst-samp", 0, 0.5, hparams=hp, hp_source="grid")
+            for hp in grid_hparams(MATRIX["t1/syn4/inst-samp"])[1:]
+            if hp != base_hparams(MATRIX["t1/syn4/inst-samp"])  # resume never reruns the base
+        ),
+        rec("t1/syn4/inst-samp", 0, 0.81, hparams=tuned, hp_source="grid"),
+        rec("t1/syn4/inst-samp", 1, 0.83, hparams=tuned, hp_source="grid"),
+        rec("t2/credit/local-params", 0, 0.95, k=1),  # seed 1 missing -> BRAK
+        rec(
+            "t1/orange_skin/global",
+            0,
+            1.0,
+            dirichlet={"mean": [0.25] * 4, "std": [0.05] * 4, "sum_std": 0.2},
+        ),
+        rec(
+            "t1/nonlinear_additive/global",
+            0,
+            0.9,
+            dirichlet={"mean": [0.25] * 4, "std": [0.1] * 4, "sum_std": 0.4},
+        ),
+    ]
+
+
+def test_report_rows_and_statuses() -> None:
+    text = render(list(MATRIX.values()), records(), SEEDS, threads=2)
+    lines = text.splitlines()
+
+    xor = next(line for line in lines if line.startswith("| Syn1 (xor) | inst, samp |"))
+    assert "0.985 ± 0.021" in xor and "2/2" in xor and "1.000 ± 0.000" in xor
+    assert "**ZGODNE**" in xor
+
+    syn4 = [line for line in lines if line.startswith("| Syn4 (syn4) | inst, samp |")]
+    assert len(syn4) == 2
+    assert "bazowe" in syn4[0] and "**ROZNICA**" in syn4[0]
+    assert "po strojeniu (lr=0.001, alpha=0.01, epochs=5)" in syn4[1] and "**ZGODNE**" in syn4[1]
+
+    credit_k1 = next(
+        line for line in lines if line.startswith("| Credit | local, params.yml (samp + KL) | 1 |")
+    )
+    assert "1/2" in credit_k1 and "**BRAK**" in credit_k1
+    mnist = [line for line in lines if line.startswith("| MNIST 3 vs 8 |")]
+    assert len(mnist) == 5 and all("**BRAK**" in line for line in mnist)
+
+    assert "Teza papera" in text and "**potwierdzona**" in text
+    assert "`abc1234`" in text and "`test-env`" in text
+
+
+def test_report_is_deterministic() -> None:
+    cells = list(MATRIX.values())
+    assert render(cells, records(), SEEDS, 2) == render(cells, list(reversed(records())), SEEDS, 2)
