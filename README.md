@@ -120,7 +120,8 @@ uv run bif-mnist
 
 `bif-reproduce` runs every BIF cell of Tables 1, 2 and 4 of the paper (Syn1-6 global / inst-samp /
 inst-pe; adult and credit local and global for k = 1, 3, 5; MNIST 3 vs 8 for k = 1..5) on seeds
-0..4, compares the means with the paper and writes `docs/reproduction/bif-paper-results.md`.
+0..4, compares the means with the paper and writes `docs/reproduction/bif-paper-results.md`. Conclusions from the reproduction (in Polish, written by hand) are in
+`docs/reproduction/wnioski.md`.
 Intrusion, Diabetes and the benchmark methods are not included.
 
 ```

@@ -1,0 +1,413 @@
+% Reprodukcja BIF - wnioski (prezentacja dla promotora)
+% Kompilacja: tectonic docs/reproduction/prezentacja/wnioski-reprodukcji.tex
+% Liczby: docs/reproduction/bif-paper-results.md (5 seedów, 2 wątki torch, CPU).
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setmainlanguage{polish}
+\usepackage[sfdefault,lining]{FiraSans}
+\usepackage{FiraMono}
+\usepackage{unicode-math}
+\setmathfont{FiraMath-Regular.otf}
+\usepackage{tikz}
+\usetikzlibrary{positioning,calc,shapes.misc,arrows.meta}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% ---------- paleta ----------
+\definecolor{ink}{HTML}{1B2A41}
+\definecolor{inksoft}{HTML}{4A5A6E}
+\definecolor{mist}{HTML}{F3F5F8}
+\definecolor{line}{HTML}{DCE3EA}
+\definecolor{ok}{HTML}{2A9D8F}
+\definecolor{part}{HTML}{E9A23B}
+\definecolor{bad}{HTML}{E76F51}
+\definecolor{paper}{HTML}{6C8EBF}
+\definecolor{deep}{HTML}{264653}
+
+% ---------- motyw ----------
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=ink,bg=white}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamercolor{structure}{fg=ok}
+\setbeamerfont{frametitle}{size=\LARGE,series=\bfseries}
+\makeatletter
+\setbeamertemplate{frametitle}{%
+  \vspace*{0.4cm}\hspace*{0.15cm}\insertframetitle\par
+  \ifx\insertframesubtitle\@empty\else
+    \vspace*{0.05cm}\hspace*{0.15cm}{\normalsize\color{inksoft}\insertframesubtitle}\par
+  \fi}
+\makeatother
+\setbeamertemplate{footline}{%
+  \hspace*{0.6cm}{\scriptsize\color{inksoft!70}Reprodukcja BIF · wnioski}\hfill
+  {\scriptsize\color{inksoft!70}\insertframenumber}\hspace*{0.6cm}\vspace*{0.35cm}}
+\setbeamertemplate{itemize item}{\tikz[baseline=-0.6ex]\fill[ok] (0,0) circle (2.2pt);}
+\setbeamersize{text margin left=0.75cm,text margin right=0.75cm}
+
+% ---------- elementy ----------
+\newcommand{\pill}[2]{% kolor, tekst
+  \tikz[baseline=(p.base)]\node[fill=#1,text=white,rounded corners=7pt,inner xsep=7pt,
+    inner ysep=3pt,font=\small\bfseries,minimum width=2.9cm](p){#2};}
+\newcommand{\vdot}[2]{% kolor, litera
+  \tikz[baseline=(d.base)]\node[circle,fill=#1,text=white,font=\bfseries,
+    minimum size=0.62cm,inner sep=0pt](d){#2};}
+\newcommand{\statcard}[4]{% szer., kolor, liczba, opis
+  \begin{tikzpicture}
+    \node[fill=mist,rounded corners=6pt,minimum width=#1,minimum height=1.85cm,
+      inner sep=0pt,anchor=north west](c) at (0,0){};
+    \node[anchor=north west,font=\fontsize{22}{24}\selectfont\bfseries,text=#2,inner sep=0pt]
+      at (0.3,-0.28){#3};
+    \node[anchor=north west,font=\scriptsize,text=inksoft,text width=#1-0.6cm,align=left,
+      inner sep=0pt,execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}]
+      at (0.3,-1.1){#4};
+  \end{tikzpicture}}
+
+\pgfplotsset{
+  bif/.style={
+    axis lines*=left, axis line style={line},
+    tick style={draw=none},
+    ymajorgrids, grid style={line},
+    tick label style={font=\scriptsize,text=inksoft},
+    label style={font=\scriptsize,text=inksoft},
+    legend style={draw=none,fill=none,font=\scriptsize,text=inksoft,
+      legend columns=-1,/tikz/every even column/.append style={column sep=0.35cm}},
+    legend cell align=left,
+    every axis plot/.append style={line width=0.6pt},
+  },
+}
+
+\title{Reprodukcja BIF}
+\subtitle{Co się potwierdziło, co nie i dlaczego}
+\date{15.11.2026}
+
+\begin{document}
+
+% =====================================================================
+{\setbeamercolor{background canvas}{bg=ink}
+\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \foreach \c [count=\i] in {ok,part,bad}
+      \fill[\c] ($(current page.west)+(1.15+0.55*\i,1.55)$) circle (0.16);
+    \node[anchor=west,text=white,font=\fontsize{38}{42}\selectfont\bfseries]
+      at ($(current page.west)+(1.2,0.55)$) {Reprodukcja BIF};
+    \node[anchor=west,text=white!85,font=\Large]
+      at ($(current page.west)+(1.2,-0.45)$) {Co się potwierdziło, co nie i dlaczego};
+    \node[anchor=west,text=white!55,font=\small,text width=11cm]
+      at ($(current page.west)+(1.2,-1.55)$)
+      {Odtworzenie rozdz.~5 papera \emph{Bayesian Importance of Features}
+       (arXiv:2010.13872v2)\\[2pt] Spotkanie z promotorem · 15.11.2026};
+  \end{tikzpicture}
+\end{frame}}
+
+% =====================================================================
+\begin{frame}{Co i jak odtwarzaliśmy}
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \vspace{0.2cm}
+      \begin{tikzpicture}[x=1cm,y=1cm]
+        \foreach \y/\t/\n/\d in {
+          2.6/Tab.~1/15/{Syn1--6, trzy warianty (MCC)},
+          1.3/Tab.~2/18/{adult, credit: local i global, $k=1,3,5$},
+          0.0/Tab.~4/5/{MNIST 3 vs 8, $k=1..5$}} {
+          \node[fill=mist,rounded corners=6pt,minimum width=6.6cm,minimum height=1.05cm]
+            at (3.3,\y) {};
+          \node[anchor=west,font=\bfseries,text=ink] at (0.25,\y+0.2) {\t};
+          \node[anchor=west,font=\scriptsize,text=inksoft] at (0.25,\y-0.22) {\d};
+          \node[anchor=east,font=\fontsize{22}{24}\selectfont\bfseries,text=deep]
+            at (6.4,\y) {\n};
+        }
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \vspace{0.25cm}
+      {\large\bfseries 38 komórek × 5 seedów}\par\vspace{0.3cm}
+      \begin{itemize}\setlength\itemsep{0.35em}
+        \item CPU, 2 wątki torch, wynik powtarzalny bit w bit
+        \item zgodna komórka:\\
+          |średnia − paper| ≤ max(2σ, próg)\\
+          {\footnotesize\color{inksoft}próg 0.02 MCC, 0.01 accuracy}
+        \item strojenie: siatka lr × alpha × epochs na seedzie 0,
+          {\color{bad}na zbiorze testowym}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\begin{frame}{Bilans: 22 z 38 komórek zgodnych z paperem}
+  \begin{columns}[c]
+    \begin{column}{0.36\textwidth}
+      \statcard{4.9cm}{ink}{22/38}{bazowe hiperparametry\\(uczciwa miara)}\par\vspace{0.25cm}
+      \statcard{4.9cm}{paper}{28/38}{po strojeniu na zbiorze testowym (optymistycznie)}
+    \end{column}
+    \begin{column}{0.6\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[bif, xbar, width=7.6cm, height=5.0cm,
+            bar width=8pt, enlarge y limits=0.3, area legend,
+            legend style={at={(0.5,1.03)},anchor=south},
+            xmin=0, xmax=1.12, xtick={0,0.25,0.5,0.75,1},
+            xticklabels={0\%,25\%,50\%,75\%,100\%},
+            xmajorgrids, ymajorgrids=false,
+            symbolic y coords={Tab.~4 MNIST,Tab.~2 adult/credit,Tab.~1 syntetyczne},
+            ytick=data, y tick label style={font=\small,text=ink},
+            nodes near coords, nodes near coords style={font=\scriptsize,text=inksoft,anchor=west},
+            point meta=explicit symbolic, reverse legend]
+          \addplot[fill=ink,draw=none] coordinates {
+            (0.533,Tab.~1 syntetyczne) [8/15]
+            (0.5,Tab.~2 adult/credit) [9/18]
+            (1,Tab.~4 MNIST) [5/5]};
+          \addplot[fill=paper,draw=none] coordinates {
+            (0.6,Tab.~1 syntetyczne) [9/15]
+            (0.778,Tab.~2 adult/credit) [14/18]
+            (1,Tab.~4 MNIST) [5/5]};
+          \legend{bazowe,po strojeniu}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\begin{frame}{Tezy papera i werdykt}
+  \vspace{0.15cm}
+  \renewcommand{\arraystretch}{1.55}
+  \begin{tabular}{@{}c@{\hspace{0.35cm}}p{9.3cm}r@{}}
+    \vdot{ok}{A}   & Global znajduje właściwe cechy Syn1--3 & \pill{ok}{potwierdzona}\\
+    \vdot{part}{B} & Local wyprzedza L2X/INVASE o 10--20 pp (Syn4--6) & \pill{part}{częściowo}\\
+    \vdot{bad}{C}  & Sampling i point estimate dają podobne wyniki & \pill{bad}{niepotwierdzona}\\
+    \vdot{part}{D} & Syn3 ma większą niepewność niż Syn2 (Rys.~2) & \pill{part}{słabo}\\
+    \vdot{ok}{E}   & Local na adult i credit (Tab.~2) & \pill{ok}{potwierdzona}\\
+    \vdot{part}{F} & Global na adult i credit (Tab.~2) & \pill{part}{częściowo}\\
+    \vdot{ok}{G}   & MNIST 3 vs 8 (Tab.~4) & \pill{ok}{potwierdzona}\\
+  \end{tabular}
+\end{frame}
+
+% =====================================================================
+\begin{frame}{Syn4--6: przewaga BIF zależy od wariantu}
+  \framesubtitle{MCC, bazowe hiperparametry, średnia z 5 seedów}
+  \begin{columns}[c]
+    \begin{column}{0.64\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[bif, ybar, width=9.6cm, height=5.15cm,
+            bar width=8pt, ymin=0, ymax=1.05, ytick={0,0.25,0.5,0.75,1}, area legend,
+            symbolic x coords={Syn4,Syn5,Syn6}, xtick=data,
+            x tick label style={font=\small,text=ink},
+            enlarge x limits=0.22,
+            legend style={at={(0.5,1.03)},anchor=south}]
+          \addplot[fill=ok,draw=none] coordinates {(Syn4,0.856) (Syn5,0.844) (Syn6,0.639)};
+          \addplot[fill=deep,draw=none] coordinates {(Syn4,0.645) (Syn5,0.748) (Syn6,0.818)};
+          \addplot[fill=inksoft!45,draw=none] coordinates {(Syn4,0.660) (Syn5,0.645) (Syn6,0.738)};
+          \addplot[fill=inksoft!20,draw=none] coordinates {(Syn4,0.573) (Syn5,0.500) (Syn6,0.361)};
+          \legend{BIF samp,BIF pe,L2X\textsuperscript{*},INVASE\textsuperscript{*}}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \begin{itemize}\setlength\itemsep{0.6em}
+        \item \textbf{Syn4, Syn5:} samp ok.\ 20~pp nad L2X, teza się powtarza
+        \item \textbf{Syn6:} samp \textbf{0.64} poniżej L2X (0.74), wygrywa tylko pe \textbf{0.82}
+      \end{itemize}
+      \vspace{0.4cm}
+      {\scriptsize\color{inksoft}\textsuperscript{*} liczby z papera; tych metod
+       nie uruchamialiśmy}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\begin{frame}{Sampling i point estimate nie są „podobne”}
+  \framesubtitle{MCC (nasze, bazowe hiperparametry); kreska = wartość papera}
+  \begin{columns}[c]
+    \begin{column}{0.64\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[bif, width=9.6cm, height=5.15cm,
+            xmin=0.5, xmax=6.5, ymin=0, ymax=1.05,
+            xtick={1,...,6}, xticklabels={Syn1,Syn2,Syn3,Syn4,Syn5,Syn6},
+            x tick label style={font=\small,text=ink},
+            ytick={0,0.25,0.5,0.75,1},
+            legend style={at={(0.5,1.03)},anchor=south}]
+          % łączniki samp-pe
+          \foreach \x/\a/\b in {1/0.727/0.616,2/0.044/0.556,3/0.681/0.556,
+                                4/0.856/0.645,5/0.844/0.748,6/0.639/0.818}{
+            \edef\temp{\noexpand\draw[line width=2.2pt,line,line cap=round]
+              (axis cs:\x,\a) -- (axis cs:\x,\b);}\temp}
+          \addplot[only marks,mark=*,mark size=4pt,ok] coordinates
+            {(1,0.727) (2,0.044) (3,0.681) (4,0.856) (5,0.844) (6,0.639)};
+          \addplot[only marks,mark=*,mark size=4pt,deep] coordinates
+            {(1,0.616) (2,0.556) (3,0.556) (4,0.645) (5,0.748) (6,0.818)};
+          \addplot[only marks,mark=-,mark size=7pt,paper,line width=1.6pt] coordinates
+            {(1,1) (2,1) (3,0.936) (4,0.819) (5,0.860) (6,0.852)};
+          \legend{samp,pe,paper (samp)}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \statcard{4.5cm}{ok}{21 pp}{Syn4: samp lepszy od pe}\par\vspace{0.2cm}
+      \statcard{4.5cm}{deep}{18 pp}{Syn6: pe lepszy od samp}\par\vspace{0.2cm}
+      \statcard{4.5cm}{bad}{NaN}{pe z KL z \texttt{params.yml} w kodzie autorów}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\begin{frame}{Global, $k=1$: wyniku papera nie da się osiągnąć}
+  \framesubtitle{Accuracy na $k$ najlepszych cechach; granica = najlepszy z wszystkich zbiorów $k$ cech}
+  \begin{columns}[c]
+    \begin{column}{0.64\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[bif, width=9.6cm, height=5.15cm,
+            xmin=0.4, xmax=6.6, ymin=0.6, ymax=1.0,
+            xtick={1,...,6},
+            xticklabels={{adult\\$k$=1},{adult\\$k$=3},{adult\\$k$=5},
+                         {credit\\$k$=1},{credit\\$k$=3},{credit\\$k$=5}},
+            x tick label style={font=\scriptsize,text=ink,align=center},
+            ytick={0.6,0.7,0.8,0.9,1.0},
+            legend style={at={(0.5,1.03)},anchor=south}]
+          \fill[bad,opacity=0.08] (axis cs:0.55,0.6) rectangle (axis cs:1.45,1.0);
+          \fill[bad,opacity=0.08] (axis cs:3.55,0.6) rectangle (axis cs:4.45,1.0);
+          \addplot[ybar,bar width=16pt,fill=line,draw=none,area legend] coordinates
+            {(1,0.776) (2,0.829) (3,0.838) (4,0.945) (5,0.963) (6,0.967)};
+          \addplot[only marks,mark=diamond*,mark size=4.5pt,paper] coordinates
+            {(1,0.782) (2,0.765) (3,0.824) (4,0.961) (5,0.949) (6,0.949)};
+          \addplot[only marks,mark=*,mark size=3.5pt,ok] coordinates
+            {(1,0.645) (2,0.737) (3,0.794) (4,0.945) (5,0.954) (6,0.949)};
+          \legend{granica,paper,nasze (po strojeniu)}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \textbf{\color{bad}$k=1$: paper > granica}\par
+      {\small adult 0.782 > 0.776\\credit 0.961 > 0.945}\par
+      {\small\color{inksoft}paper liczył global innym kodem ewaluacji}\par
+      \vspace{0.45cm}
+      \textbf{\color{ok}$k=3,5$: osiągalne}\par
+      {\small credit trafia w paper;\\adult zostaje w tyle, bo BIF uczy prawie równe wagi}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\begin{frame}{Niepewność (Rys.~2): rozkład dużo mniej pewny}
+  \framesubtitle{Syn1 (xor): średnie wagi wariantu global; prawdziwe cechy to $x_1, x_2$}
+  \begin{columns}[c]
+    \begin{column}{0.64\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[bif, ybar, width=9.6cm, height=5.15cm,
+            bar width=5pt, ymin=0, ymax=0.55, ytick={0,0.1,...,0.5}, area legend,
+            xtick={1,...,11}, xticklabels={$x_1$,$x_2$,$x_3$,$x_4$,$x_5$,$x_6$,$x_7$,$x_8$,$x_9$,$x_{10}$,$x_{11}$},
+            x tick label style={font=\scriptsize,text=ink},
+            enlarge x limits=0.06,
+            legend style={at={(0.5,1.03)},anchor=south}]
+          \addplot[fill=paper,draw=none] coordinates {(1,0.4986) (2,0.5015) (3,0) (4,0) (5,0)
+            (6,0) (7,0) (8,0) (9,0) (10,0) (11,0)};
+          \addplot[fill=ok,draw=none] coordinates {(1,0.1931) (2,0.1895) (3,0.0656) (4,0.0685)
+            (5,0.0582) (6,0.0594) (7,0.0743) (8,0.0772) (9,0.0741) (10,0.0677) (11,0.0724)};
+          \legend{paper,nasze (5 seedów)}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \statcard{4.5cm}{ink}{1.19 / 1.17}{$\Sigma\sigma$ Syn3 / Syn2, nasze}\par\vspace{0.2cm}
+      \statcard{4.5cm}{paper}{0.49 / 0.25}{$\Sigma\sigma$ Syn3 / Syn2, paper}\par\vspace{0.3cm}
+      {\small\itshape Teza formalnie przechodzi, ale różnica to tylko 0.03}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\begin{frame}{Opublikowany kod nie dał liczb z papera}
+  \vspace{0.1cm}
+  \begin{tikzpicture}[x=1cm,y=1cm]
+    \foreach \y/\n/\h/\d/\before/\after/\what in {
+      2.7/1/{pe z KL zamienia wagi w NaN}/{annealing z numeru epoki daje wagę KL 0, a $0\cdot\infty$ = NaN;
+        ewaluacja robiła z NaN ranking „ostatnich $k$ cech”}/{−0.571}/{0.556}/{Syn3 inst-pe},
+      1.0/2/{Zły model $g$ dla Syn2}/{checkpoint „acc\_1.00” trenowany na \texttt{orange\_skin\_mean5}:
+        zawsze przewiduje klasę 0}/{0.065}/{0.556}/{Syn2 inst-pe},
+      -0.7/3/{Ewaluacji global nie ma w repo}/{\texttt{train\_network.test} się nie uruchamiał;
+        \texttt{global\_ranks} to rankingi metod, nie seedów}/{0.782}/{0.776}/{adult $k$=1: paper vs granica}} {
+      \node[fill=mist,rounded corners=6pt,minimum width=14.4cm,minimum height=1.45cm] at (7.2,\y) {};
+      \node[circle,fill=bad,text=white,font=\bfseries,minimum size=0.7cm] at (0.65,\y) {\n};
+      \node[anchor=west,font=\bfseries,text=ink] at (1.25,\y+0.32) {\h};
+      \node[anchor=west,font=\scriptsize,text=inksoft,text width=7.9cm,align=left] at (1.25,\y-0.25) {\d};
+      \node[anchor=east,font=\fontsize{18}{20}\selectfont\bfseries,text=inksoft!70] at (11.1,\y+0.1) {\before};
+      \draw[-{Stealth[length=7pt]},line width=1.4pt,inksoft!60] (11.3,\y+0.1) -- (12.0,\y+0.1);
+      \node[anchor=west,font=\fontsize{18}{20}\selectfont\bfseries,text=deep] at (12.15,\y+0.1) {\after};
+      \node[anchor=east,font=\tiny,text=inksoft] at (14.1,\y-0.45) {\what};
+    }
+  \end{tikzpicture}
+  \vspace{0.1cm}
+
+  {\scriptsize\color{inksoft}1 i 2 naprawione (commity \texttt{22ba62c}, \texttt{aca951a}); 3 opisane w raporcie (\texttt{ef2f2be}). Szczegóły: \texttt{REFACTOR\_PROBLEMS.md}.}
+\end{frame}
+
+% =====================================================================
+\begin{frame}{Reszta różnic: wektor ważności koduje etykietę}
+  \framesubtitle{Syn3 inst-samp, 5 seedów: im większy leak, tym niższe MCC}
+  \begin{columns}[c]
+    \begin{column}{0.56\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[bif, width=8.2cm, height=5.15cm,
+            xmin=0, xmax=2, ymin=0.4, ymax=0.9,
+            xmajorgrids, xtick={0,0.5,1,1.5,2}, ytick={0.4,0.5,...,0.9},
+            xlabel={leak (różnica wyboru cech między klasami)}, ylabel={MCC}]
+          \draw[-{Stealth[length=6pt]},line width=1.2pt,inksoft!35,dashed]
+            (axis cs:0.15,0.83) -- (axis cs:1.85,0.48);
+          \addplot[only marks,mark=*,mark size=5pt,ok] coordinates
+            {(0.26,0.796) (0.64,0.786) (0.86,0.777)};
+          \addplot[only marks,mark=*,mark size=5pt,bad] coordinates
+            {(1.39,0.503) (1.74,0.544)};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{tikzpicture}[x=1cm,y=1cm]
+        \foreach \y/\c/\n/\h/\d in {
+          2.6/bad/1/{S koduje $y$}/{sieć ważności wybiera inne cechy dla każdej klasy},
+          1.2/part/2/{$g$ nie jest zamrożony}/{BatchNorm modelu $g$ uczy się dalej, choć paper mówi o zamrożeniu},
+          -0.2/inksoft!60/3/{Zaniżona $\sigma$}/{seed nie zmienia danych: \texttt{np.random.seed(0)} w loaderach}} {
+          \node[fill=mist,rounded corners=6pt,minimum width=6.1cm,minimum height=1.22cm] at (3.05,\y) {};
+          \node[circle,fill=\c,text=white,font=\bfseries\small,minimum size=0.6cm] at (0.5,\y) {\n};
+          \node[anchor=west,font=\small\bfseries,text=ink] at (1.0,\y+0.27) {\h};
+          \node[anchor=west,font=\scriptsize,text=inksoft,text width=4.9cm,align=left] at (1.0,\y-0.22) {\d};
+        }
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+{\setbeamercolor{background canvas}{bg=ink}
+\setbeamercolor{frametitle}{fg=white}
+\setbeamercolor{normal text}{fg=white}
+\begin{frame}{Wnioski i następne kroki}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+      \begin{tikzpicture}[x=1cm,y=1cm]
+        \foreach \y/\c/\t in {
+          2.8/ok/{\textbf{Solidne:} global Syn1--3, local adult i credit, MNIST, samp na Syn4--5},
+          1.4/part/{\textbf{Liczby papera} zależą od nieopisanych hiperparametrów i innego kodu ewaluacji},
+          0.0/bad/{\textbf{Nie potwierdza się:} „samp jak pe”, mocna teza o niepewności; paper zaniża rozrzut}} {
+          \fill[\c] (0.25,\y) circle (0.2);
+          \node[anchor=west,text=white,text width=7.2cm,align=left,font=\small] at (0.75,\y) {\t};
+        }
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \begin{tikzpicture}
+        \node[fill=white!12!ink,rounded corners=8pt,text width=5.2cm,align=left,
+          inner sep=12pt,text=white,font=\small] {%
+          {\normalsize\bfseries Następne kroki}\\[6pt]
+          \textcolor{ok}{\textbullet}\ seed zmieniający też dane\\[3pt]
+          \textcolor{ok}{\textbullet}\ L2X, INVASE, SHAP, LIME na tych samych danych\\[3pt]
+          \textcolor{ok}{\textbullet}\ Rys.~2 przy dłuższym uczeniu global\\[3pt]
+          \textcolor{ok}{\textbullet}\ leak jako metryka przy porównaniu metod};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  \vfill
+  {\scriptsize\color{white!55}Pełny tekst: \texttt{docs/reproduction/wnioski.md} · raport: \texttt{docs/reproduction/bif-paper-results.md}}
+\end{frame}}
+
+\end{document}
