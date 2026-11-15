@@ -2,10 +2,10 @@
 
 Plik generowany przez `uv run bif-reproduce --report` z `outputs/reproduction/results.jsonl`; nie edytować ręcznie.
 
-- Commit(y): `3336d16-dirty`, `e626ea5-dirty`
+- Commit(y): `22ba62c-dirty`, `3336d16-dirty`, `e626ea5-dirty`
 - Środowisko: `Darwin-arm64-Apple M5 Pro-torch2.14.1-threads2`
 - Wątki torch na przebieg: 2; seedy: 0, 1, 2, 3, 4
-- Ostatni przebieg: 2026-11-15T08:52:29+00:00
+- Ostatni przebieg: 2026-11-15T09:11:23+00:00
 
 Status: tolerancja = max(2·σ papera, próg); próg 0.02 dla MCC, 0.01 dla accuracy. **ZGODNE**: |średnia − paper| ≤ tolerancja; **LEPSZE**: powyżej; **ROZNICA**: poniżej; **BRAK**: niepełna seria seedów; **NIEUDANE**: choć jeden seed dał nieskończone przełączniki S (NaN/inf), kolumna n podaje ich liczbę, a średnia i std są tylko z udanych seedów. Warianty spoza `params.yml` używają hiperparametrów bazowych datasetu; „po strojeniu” to najlepsza konfiguracja siatki lr × alpha × epochs wybrana na seedzie 0 **na zbiorze testowym** (wynik optymistyczny).
 
@@ -19,10 +19,10 @@ Status: tolerancja = max(2·σ papera, próg); próg 0.02 dla MCC, 0.01 dla accu
 | Syn1 (xor) | inst, pe | bazowe | 0.616 ± 0.279 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
 | Syn1 (xor) | inst, pe | po strojeniu (lr=0.05, alpha=0.01, epochs=5) | 0.982 ± 0.027 | 5/5 | 1.000 ± 0.000 | 0.020 | **ZGODNE** |
 | Syn2 (orange_skin) | global (pe, bez KL) | bazowe | 1.000 ± 0.000 | 5/5 | 1.000 ± 0.000 | 0.020 | **ZGODNE** |
-| Syn2 (orange_skin) | inst, samp | bazowe | 0.023 ± 0.062 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
-| Syn2 (orange_skin) | inst, samp | po strojeniu (lr=0.05, alpha=0.01, epochs=10) | 1.000 ± 0.000 | 5/5 | 1.000 ± 0.000 | 0.020 | **ZGODNE** |
-| Syn2 (orange_skin) | inst, pe | bazowe | 0.065 ± 0.053 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
-| Syn2 (orange_skin) | inst, pe | po strojeniu (lr=0.05, alpha=0.01, epochs=5) | 0.522 ± 0.341 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
+| Syn2 (orange_skin) | inst, samp | bazowe | 0.044 ± 0.017 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
+| Syn2 (orange_skin) | inst, samp | po strojeniu (lr=0.05, alpha=0.01, epochs=5) | 0.915 ± 0.156 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
+| Syn2 (orange_skin) | inst, pe | bazowe | 0.556 ± 0.031 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
+| Syn2 (orange_skin) | inst, pe | po strojeniu (lr=0.05, alpha=0.01, epochs=10) | 0.784 ± 0.283 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
 | Syn3 (nonlinear_additive) | global (pe, bez KL) | bazowe | 1.000 ± 0.000 | 5/5 | 0.850 ± 0.201 | 0.402 | **ZGODNE** |
 | Syn3 (nonlinear_additive) | inst, samp | bazowe | 0.681 ± 0.145 | 5/5 | 0.936 ± 0.107 | 0.214 | **ROZNICA** |
 | Syn3 (nonlinear_additive) | inst, samp | po strojeniu (lr=0.05, alpha=0.01, epochs=10) | 0.525 ± 0.315 | 5/5 | 0.936 ± 0.107 | 0.214 | **ROZNICA** |
@@ -87,7 +87,7 @@ Oba warianty local porównujemy z tym samym wierszem „Local” papera.
 | Dataset | Średnie wagi (po seedach) | Σσ (nasze) | Paper |
 |---|---|---|---|
 | Syn1 (xor) | 0.1931, 0.1895, 0.0656, 0.0685, 0.0582, 0.0594, 0.0743, 0.0772, 0.0741, 0.0677, 0.0724 | 1.164 | wagi 0.4986, 0.5015 |
-| Syn2 (orange_skin) | 0.2050, 0.1970, 0.1952, 0.2092, 0.0333, 0.0290, 0.0224, 0.0309, 0.0267, 0.0253, 0.0260 | 0.967 | wagi 0.2585, 0.2490, 0.2451, 0.2449 |
+| Syn2 (orange_skin) | 0.1251, 0.1207, 0.1222, 0.1223, 0.0743, 0.0691, 0.0861, 0.0679, 0.0842, 0.0660, 0.0619 | 1.165 | wagi 0.2585, 0.2490, 0.2451, 0.2449 |
 | Syn3 (nonlinear_additive) | 0.2532, 0.1326, 0.0815, 0.1717, 0.0463, 0.0449, 0.0597, 0.0540, 0.0628, 0.0509, 0.0424 | 1.193 |  |
 
-Teza papera (Syn3 ma większą niepewność niż Syn2, Σσ 0.49 vs 0.25): **potwierdzona** (nasze Σσ: Syn3 = 1.193, Syn2 = 0.967).
+Teza papera (Syn3 ma większą niepewność niż Syn2, Σσ 0.49 vs 0.25): **potwierdzona** (nasze Σσ: Syn3 = 1.193, Syn2 = 1.165).

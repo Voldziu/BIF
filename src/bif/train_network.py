@@ -24,6 +24,7 @@ import torch.optim as optim
 # from autodp import privacy_calibrator
 from sklearn.metrics import matthews_corrcoef
 
+from bif.checkpoints import resolve_g_checkpoint
 from bif.data.make_synthetic_datasets import generate_data, generate_invase
 from bif.data.synthetic_data_loader import synthetic_data_loader
 from bif.data.tab_dataloader import load_adult_short, load_credit, load_intrusion
@@ -430,10 +431,11 @@ def test(
 
             i = 0  # choose a sample
             # loading the trained model on a dataset (credit, adult, intrusion, etc.)
-            for file in os.listdir(CHECKPOINTS_DIR):
-                if dataset in file:
-                    checkpoint_model = np.load(CHECKPOINTS_DIR / file, allow_pickle=True)
-                    logger.info("Loaded original checkpoint: %s", file)
+            found = resolve_g_checkpoint(dataset)
+            if found is None:
+                sys.exit(f"No model g checkpoint for {dataset} in {CHECKPOINTS_DIR}")
+            checkpoint_model = np.load(found, allow_pickle=True)
+            logger.info("Loaded original checkpoint: %s", found.name)
             model.load_state_dict(checkpoint_model[()][0], strict=False)
             # testing the subset of features on a trained model
             y_pred = model(torch.Tensor(test))

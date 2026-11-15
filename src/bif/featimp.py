@@ -62,6 +62,7 @@ import torch.nn.functional as F
 import torch.optim as optim
 from torch.distributions import Gamma
 
+from bif.checkpoints import resolve_g_checkpoint
 from bif.evaluation_metrics import (
     binary_classification_metrics,
     compute_median_rank,
@@ -692,12 +693,12 @@ def main(args: argparse.Namespace, output_num: int) -> list[float] | None:  # ty
 
     #####################################
     # load pretrained model g for the switch model
-    for i in os.listdir(CHECKPOINTS_DIR):
-        file = os.path.join(CHECKPOINTS_DIR, i)
-        if args.dataset in i and args.method in i:
-            loaded_model = np.load(file, allow_pickle=True)
-            model_g = file  # assigning here this args.dataset checkpoint bc for loop is going through all the checkpoints incl other datasets
-            logger.info("Loaded: %s", file)
+    found = resolve_g_checkpoint(args.dataset, args.method)
+    if found is None:
+        sys.exit(f"No model g checkpoint for {args.dataset} in {CHECKPOINTS_DIR}")
+    model_g = str(found)
+    loaded_model = np.load(model_g, allow_pickle=True)
+    logger.info("Loaded: %s", model_g)
     (OUTPUTS_DIR / "weights").mkdir(parents=True, exist_ok=True)
 
     # train mode

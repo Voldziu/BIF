@@ -121,14 +121,16 @@ def _fig2(
         if cell.table != "table1" or cell.variant != "global" or cell.dataset not in SYN_GLOBAL:
             continue
         h = hp_hash(base_hparams(cell))
-        dirs = [
-            r["dirichlet"]
-            for r in records
-            if r["cell_id"] == cell.cell_id
-            and r["hp_hash"] == h
-            and r["threads"] == threads
-            and "dirichlet" in r
-        ]
+        newest: dict[int, dict[str, Any]] = {}  # seed -> newest record (a --force rerun replaces)
+        for r in sorted(records, key=lambda r: str(r.get("timestamp", ""))):
+            if (
+                r["cell_id"] == cell.cell_id
+                and r["hp_hash"] == h
+                and r["threads"] == threads
+                and "dirichlet" in r
+            ):
+                newest[int(r["seed"])] = r
+        dirs = [newest[s]["dirichlet"] for s in sorted(newest)]
         paper = ref_data["fig2"].get(cell.dataset, {})
         paper_parts = []
         if "weights" in paper:

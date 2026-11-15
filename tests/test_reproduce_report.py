@@ -1,5 +1,6 @@
 from typing import Any
 
+from bif.checkpoints import G_CHECKPOINTS
 from bif.reproduce.cells import base_hparams, build_matrix
 from bif.reproduce.report import render
 from bif.reproduce.results import grid_hparams
@@ -22,6 +23,7 @@ def rec(
         "hparams": hp,
         "hp_hash": hp_hash(hp),
         "hp_source": extra.pop("hp_source", "base"),
+        "g_checkpoint": G_CHECKPOINTS.get(cell.dataset),
         "threads": 2,
         "env": "test-env",
         "git_commit": "abc1234",
@@ -98,3 +100,20 @@ def test_report_row_with_failed_seeds() -> None:
     assert "3/5, 2 NaN" in row
     assert "**NIEUDANE**" in row
     assert "**NIEUDANE**: choć jeden seed" in text
+
+
+def test_fig2_uses_newest_record_per_seed() -> None:
+    old = rec(
+        "t1/orange_skin/global",
+        0,
+        1.0,
+        dirichlet={"mean": [0.9, 0.1], "std": [0.3, 0.3], "sum_std": 0.6},
+    )
+    new = {**old, "timestamp": "2026-11-15T10:00:00+00:00"}
+    new["dirichlet"] = {"mean": [0.5, 0.5], "std": [0.1, 0.1], "sum_std": 0.2}
+    for recs in ([old, new], [new, old]):
+        text = render(list(MATRIX.values()), recs, SEEDS, threads=2)
+        row = next(
+            line for line in text.splitlines() if line.startswith("| Syn2 (orange_skin) | 0.")
+        )
+        assert "0.5000, 0.5000 | 0.200 |" in row

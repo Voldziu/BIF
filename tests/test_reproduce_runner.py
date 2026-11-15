@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from reference import check_reference
 
+from bif.checkpoints import G_CHECKPOINTS
 from bif.reproduce import cli, runner
 from bif.reproduce.cells import Cell, base_hparams, build_matrix, select_cells
 from bif.reproduce.criterion import load_reference
@@ -68,6 +69,7 @@ def test_runner_matches_bif_reference(tmp_path: Path) -> None:
     execute([RunSpec(cell, base_hparams(cell), 0)], 1, 2, 1, results)
     (record,) = read_records(results)
     assert record["threads"] == 2
+    assert record["g_checkpoint"] == "xor_nn_LR_model0_epochs_500_acc_0.97.npy"
     check_reference("xor_seed0_mcc", record["value"], threads=2)
 
 
@@ -128,6 +130,7 @@ def test_tune_only_roznica_cells(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
                 "hparams": s.hparams,
                 "hp_hash": s.hp_hash,
                 "hp_source": s.hp_source,
+                "g_checkpoint": G_CHECKPOINTS.get(s.cell.dataset),
                 "threads": 2,
             }
             for s in specs
@@ -166,6 +169,7 @@ def crash_once_group(specs: list[RunSpec], threads: int, commit: str) -> GroupRe
                 "seed": s.seed,
                 "threads": threads,
                 "value": 0.5,
+                "g_checkpoint": G_CHECKPOINTS.get(s.cell.dataset),
             }
             for s in specs
         ]
@@ -199,6 +203,7 @@ def test_non_finite_run_is_recorded_as_failed(
     assert [r["k"] for r in recs] == [1, 3, 5]
     assert all(r["value"] is None and r["failure"] == "nonfinite_switches" for r in recs)
     assert all("contain NaN" in r["failure_detail"] and r["seed"] == 2 for r in recs)
+    assert all(r["g_checkpoint"] == G_CHECKPOINTS["credit"] for r in recs)
 
     execute([spec], 1, 2, 1, results)
     assert len(calls) == 1  # resume skips the failed run
@@ -240,3 +245,41 @@ def test_grid_winner_skips_failed_configurations() -> None:
     assert grid_winner(cell, all_failed, 2) == (None, "all_failed")
     assert grid_winner(cell, recs[:-1], 2) == (None, "incomplete")
     assert pick_winner(cell, all_failed, 2) is None
+
+
+def test_records_of_another_model_g_are_stale(tmp_path: Path) -> None:
+    results = tmp_path / "r.jsonl"
+    orange, xor = fast_spec("t1/orange_skin/inst-pe", 0), fast_spec("t1/xor/inst-pe", 0)
+    legacy = [  # written before the g_checkpoint field existed
+        {
+            "cell_id": s.cell.cell_id,
+            "dataset": s.cell.dataset,
+            "hp_hash": s.hp_hash,
+            "seed": 0,
+            "threads": 2,
+            "k": None,
+            "value": 0.1,
+            "timestamp": "2026-11-14T10:00:00",
+        }
+        for s in (orange, xor)
+    ]
+    mnist = {
+        "cell_id": "t4/mnist/local",
+        "dataset": "mnist",
+        "hp_hash": "h",
+        "seed": 0,
+        "threads": 2,
+        "k": 1,
+        "value": 0.8,
+        "g_checkpoint": None,
+    }
+    append_records([*legacy, mnist], results)
+    # orange_skin without the field used ..._acc_1.00.npy (stale); xor used today's file
+    assert {r["cell_id"] for r in read_records(results)} == {"t1/xor/inst-pe", "t4/mnist/local"}
+    assert len(read_records(results, current_only=False)) == 3
+    assert execute([orange, xor], 1, 2, 1, results) == []  # only orange_skin is recomputed
+    current = read_records(results)
+    orange_recs = [r for r in current if r["cell_id"] == orange.cell.cell_id]
+    assert len(orange_recs) == 1
+    assert orange_recs[0]["g_checkpoint"] == "orange_skin_nn_LR_model0_epochs_500_acc_0.96.npy"
+    assert [r["value"] for r in current if r["cell_id"] == xor.cell.cell_id] == [0.1]

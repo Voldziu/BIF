@@ -18,6 +18,7 @@ from typing import Any
 import torch
 import torch.nn.functional as F
 
+from bif.checkpoints import G_CHECKPOINTS
 from bif.featimp import seed_suffix
 from bif.mnist.switch_mnist_featimp import do_featimp_exp
 from bif.mnist.switch_mnist_featimp import make_parser as make_mnist_parser
@@ -129,6 +130,7 @@ def _record(
         "hparams": spec.hparams,
         "hp_hash": spec.hp_hash,
         "hp_source": spec.hp_source,
+        "g_checkpoint": G_CHECKPOINTS.get(spec.cell.dataset),  # None for MNIST
         "threads": threads,
         "env": env_fingerprint(threads),
         "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
