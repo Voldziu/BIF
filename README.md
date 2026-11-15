@@ -127,7 +127,7 @@ Intrusion, Diabetes and the benchmark methods are not included.
 uv run bif-reproduce --list                        # the cells, no computation
 caffeinate -i uv run bif-reproduce --cells all     # all cells (macOS: keep the machine awake)
 uv run bif-reproduce --cells table1 --seeds 5      # a subset: table1, table2, mnist, a dataset or cell id
-caffeinate -i uv run bif-reproduce --tune          # grid-tune the cells with status ROZNICA
+caffeinate -i uv run bif-reproduce --tune          # grid-tune the cells with status ROZNICA or NIEUDANE
 uv run bif-reproduce --report                      # only (re)write the report
 ```
 
@@ -139,11 +139,14 @@ uv run bif-reproduce --report                      # only (re)write the report
   count `--jobs 1` and `--jobs N` give identical values. The GPU is not used: the models are small
   and GPU results would not match the CPU reference bit for bit.
 - Variants missing from `params.yml` use the dataset's base hyperparameters with only
-  `switch_nn` / `point_estimate` / `kl_term` changed. `--tune` searches lr x alpha x epochs
+  `switch_nn` / `point_estimate` / `kl_term` changed; inst-pe is always run without KL
+  (`kl_term=0`, Appendix B.1). `--tune` searches lr x alpha x epochs
   (18 configurations) on seed 0 for cells that disagree with the paper and reruns the best one on
   all seeds; it selects on the test set, so tuned results are optimistic and marked as such.
 - Status per cell: tolerance = max(2 * paper sigma, 0.02 MCC / 0.01 accuracy); ZGODNE (within),
-  LEPSZE (above), ROZNICA (below), BRAK (incomplete series).
+  LEPSZE (above), ROZNICA (below), BRAK (incomplete series), NIEUDANE (a seed produced NaN/inf
+  importance switches; such a run is stored without a value, not retried without `--force`, and
+  `bif` exits with an error for it instead of reporting a metric).
 - A full base run (110 runs) took 75 min on an Apple M5 Pro (18 cores, `--jobs 9`, 2 threads per job). Every `nonlinear_additive` run
   rewrites the tracked `data/synthetic/nonlinear_additive/` file; restore it afterwards with
   `git checkout -- data/synthetic/nonlinear_additive/`.

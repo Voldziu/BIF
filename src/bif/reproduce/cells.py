@@ -25,7 +25,8 @@ SYN_NAMES = {
 VARIANTS: dict[str, dict[str, int]] = {
     "global": {"switch_nn": 0, "point_estimate": 1, "kl_term": 0},
     "inst-samp": {"switch_nn": 1, "point_estimate": 0, "kl_term": 1},
-    "inst-pe": {"switch_nn": 1, "point_estimate": 1},  # kl_term from params.yml
+    # point estimate without KL (Appendix B.1); with KL the paper's code turns the weights into NaN
+    "inst-pe": {"switch_nn": 1, "point_estimate": 1, "kl_term": 0},
     "local-params": {},  # params.yml as is (sampling + KL for adult/credit)
     "local-paper-b1": {"switch_nn": 1, "point_estimate": 1, "kl_term": 0},  # Appendix B.1
 }

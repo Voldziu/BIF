@@ -27,11 +27,15 @@ Komórki local dla adult i credit SHALL występować w dwóch wariantach: `param
 - **THEN** raport pokazuje osobne wiersze dla wariantu `params` i `paper-b1`, oba porównane z tą samą wartością z papera
 
 ### Requirement: Bazowe hiperparametry
-Każda komórka SHALL domyślnie używać hiperparametrów datasetu z `params.yml` (lr, epochs, batch, alpha, num_Dir_samples). Od `params.yml` MUST różnić się wyłącznie przełącznikami wariantu (`switch_nn`, `point_estimate`, `kl_term`). Komórki MNIST używają domyślnych hiperparametrów `bif-mnist`.
+Każda komórka SHALL domyślnie używać hiperparametrów datasetu z `params.yml` (lr, epochs, batch, alpha, num_Dir_samples). Od `params.yml` MUST różnić się wyłącznie przełącznikami wariantu (`switch_nn`, `point_estimate`, `kl_term`). Wariant inst-pe MUST używać `kl_term=0` (point estimate bez KL, Appendix B.1) niezależnie od `kl_term` w `params.yml`. Komórki MNIST używają domyślnych hiperparametrów `bif-mnist`.
 
 #### Scenario: Wariant spoza params.yml
 - **WHEN** uruchamiana jest komórka xor inst-pe, a `params.yml` definiuje dla xor wariant inst-samp
-- **THEN** przebieg używa lr, epochs, batch, alpha i num_Dir_samples z wpisu xor oraz `switch_nn=1` i `point_estimate=1`
+- **THEN** przebieg używa lr, epochs, batch, alpha i num_Dir_samples z wpisu xor oraz `switch_nn=1`, `point_estimate=1` i `kl_term=0`
+
+#### Scenario: inst-pe bez KL mimo KL w params.yml
+- **WHEN** uruchamiana jest komórka nonlinear_additive inst-pe, a wpis nonlinear_additive w `params.yml` ma `kl_term: 1`
+- **THEN** przebieg używa `kl_term=0`
 
 ### Requirement: Seria seedów
 Każda komórka SHALL być liczona na 5 seedach 0..4. Dla każdej komórki MUST zostać obliczone średnia i odchylenie standardowe (ddof=1). Liczba seedów MUST być konfigurowalna z linii poleceń.
@@ -48,11 +52,19 @@ Dla komórek Tab. 2 i Tab. 4 przełączniki BIF SHALL być trenowane raz na (dat
 - **THEN** accuracy jest równe wynikowi `uv run bif --dataset credit --seed 0 --ktop_real 3` uruchomionego z T wątkami torch (np. `OMP_NUM_THREADS=T`)
 
 ### Requirement: Zapis i wznawianie
-Każdy zakończony przebieg (komórka, konfiguracja hiperparametrów, seed) SHALL zostać dopisany do pliku wyników w `outputs/reproduction/`. Plik MUST zawierać metrykę, pełne hiperparametry i znacznik czasu. Ponowne uruchomienie MUST pominąć przebiegi już obecne w pliku, chyba że użytkownik poda `--force`.
+Każdy zakończony przebieg (komórka, konfiguracja hiperparametrów, seed) SHALL zostać dopisany do pliku wyników w `outputs/reproduction/`. Plik MUST zawierać metrykę, pełne hiperparametry i znacznik czasu. Przebieg zakończony błędem nieskończonych przełączników MUST zostać zapisany jako nieudany: bez wartości metryki i z powodem. Ponowne uruchomienie MUST pominąć przebiegi już obecne w pliku, także nieudane, chyba że użytkownik poda `--force`. Przebieg zakończony innym błędem MUST NOT być zapisany.
 
 #### Scenario: Wznowienie po przerwaniu
 - **WHEN** seria została przerwana po 3 z 5 seedów komórki, a użytkownik uruchamia tę samą komendę ponownie
 - **THEN** liczone są tylko brakujące seedy, a raport uwzględnia wszystkie 5
+
+#### Scenario: Nieudany przebieg nie jest powtarzany
+- **WHEN** przebieg komórki dla seeda 2 zakończył się błędem nieskończonych przełączników, a użytkownik uruchamia tę samą komendę ponownie bez `--force`
+- **THEN** plik wyników zawiera rekord nieudany dla seeda 2 bez wartości metryki, a przebieg nie jest liczony ponownie
+
+#### Scenario: Inny błąd
+- **WHEN** przebieg kończy się błędem innym niż nieskończone przełączniki (np. brak pliku danych)
+- **THEN** przebieg jest zgłaszany jako błąd komendy, nie ma rekordu w pliku wyników i jest liczony przy kolejnym uruchomieniu
 
 ### Requirement: Równoległe uruchamianie
 Komenda `bif-reproduce` SHALL przyjmować `--jobs N` i wykonywać niezależne przebiegi równolegle w N procesach na CPU. Liczba wątków torch na przebieg (`--threads-per-job`) MUST być taka sama w każdym trybie i zapisana przy wyniku. Wartość metryki każdego przebiegu MUST być identyczna z wynikiem przy `--jobs 1`. Przebiegi, które zapisują ten sam checkpoint przełączników, MUST NOT biec jednocześnie. Plik wyników zapisuje wyłącznie proces główny.
@@ -76,7 +88,8 @@ Wartości z papera (średnie i σ z Tab. 1–5) SHALL być przechowywane jako da
 Status komórki SHALL wynikać z tolerancji = max(2·σ papera, próg), gdzie próg to 0.02 dla MCC, 0.01 (1 pp) dla accuracy tabelarycznego i 0.01 dla accuracy MNIST:
 - ZGODNE, gdy |średnia − paper| ≤ tolerancja;
 - LEPSZE, gdy średnia > paper + tolerancja;
-- ROZNICA, gdy średnia < paper − tolerancja.
+- ROZNICA, gdy średnia < paper − tolerancja;
+- NIEUDANE, gdy choć jeden seed serii ma przebieg nieudany (nieskończone przełączniki); ten status ma pierwszeństwo przed pozostałymi.
 
 #### Scenario: Sigma zero
 - **WHEN** paper podaje dla Syn1 inst-samp wartość 1.0 i σ = 0, a nasza średnia wynosi 0.985
@@ -86,8 +99,12 @@ Status komórki SHALL wynikać z tolerancji = max(2·σ papera, próg), gdzie pr
 - **WHEN** paper podaje dla Syn1 inst-samp wartość 1.0 i σ = 0, a nasza średnia wynosi 0.70
 - **THEN** status to ROZNICA
 
+#### Scenario: Nieudany seed
+- **WHEN** 4 z 5 seedów komórki ma wartość metryki, a seed 3 ma przebieg nieudany
+- **THEN** status to NIEUDANE niezależnie od średniej z 4 udanych seedów
+
 ### Requirement: Strojenie odstających komórek
-Na żądanie (`--tune`) komenda SHALL stroić tylko komórki tabelaryczne ze statusem ROZNICA. Strojenie to stała siatka lr × alpha × epochs (najwyżej 20 konfiguracji) liczona na seedzie 0. Najlepsza konfiguracja MUST zostać policzona na pełnej serii seedów. W raporcie komórka MUST mieć źródło hiperparametrów „po strojeniu” i ich wartości, a wynik bazowy MUST pozostać widoczny.
+Na żądanie (`--tune`) komenda SHALL stroić tylko komórki tabelaryczne ze statusem ROZNICA albo NIEUDANE. Strojenie to stała siatka lr × alpha × epochs (najwyżej 20 konfiguracji) liczona na seedzie 0. Konfiguracja nieudana na seedzie 0 MUST być traktowana jako gorsza od każdej udanej i MUST NOT blokować wyboru najlepszej. Najlepsza konfiguracja MUST zostać policzona na pełnej serii seedów. W raporcie komórka MUST mieć źródło hiperparametrów „po strojeniu” i ich wartości, a wynik bazowy MUST pozostać widoczny.
 
 #### Scenario: Strojenie komórki
 - **WHEN** komórka xor inst-samp ma status ROZNICA, a użytkownik uruchamia `uv run bif-reproduce --tune`
@@ -97,12 +114,24 @@ Na żądanie (`--tune`) komenda SHALL stroić tylko komórki tabelaryczne ze sta
 - **WHEN** komórka ma status ZGODNE albo LEPSZE
 - **THEN** `--tune` jej nie stroi
 
+#### Scenario: Nieudana konfiguracja siatki
+- **WHEN** w siatce komórki dwie konfiguracje są nieudane na seedzie 0, a pozostałe mają wartości metryki
+- **THEN** najlepsza konfiguracja jest wybierana spośród udanych i liczona na pełnej serii seedów
+
+#### Scenario: Cała siatka nieudana
+- **WHEN** wszystkie konfiguracje siatki komórki są nieudane na seedzie 0
+- **THEN** komórka nie dostaje wyniku po strojeniu, a komenda loguje ostrzeżenie
+
 ### Requirement: Raport porównawczy
-Komenda `bif-reproduce --report` SHALL wygenerować z pliku wyników raport markdown `docs/reproduction/bif-paper-results.md` w układzie tabel papera. Każda komórka MUST zawierać: średnią ± std, wartość papera ± σ, status, liczbę seedów i źródło hiperparametrów. Komórki bez wyników MUST mieć status BRAK.
+Komenda `bif-reproduce --report` SHALL wygenerować z pliku wyników raport markdown `docs/reproduction/bif-paper-results.md` w układzie tabel papera. Każda komórka MUST zawierać: średnią ± std, wartość papera ± σ, status, liczbę seedów i źródło hiperparametrów. Komórki bez wyników MUST mieć status BRAK. Komórka z nieudanymi przebiegami MUST podawać liczbę nieudanych seedów, a średnia i std MUST być liczone tylko z udanych.
 
 #### Scenario: Raport częściowy
 - **WHEN** policzono tylko Tab. 1, a użytkownik generuje raport
 - **THEN** raport zawiera Tab. 1 ze statusami, a komórki Tab. 2 i Tab. 4 mają status BRAK
+
+#### Scenario: Komórka z nieudanymi seedami
+- **WHEN** komórka ma 3 udane seedy i 2 nieudane
+- **THEN** wiersz raportu pokazuje średnią ± std z 3 seedów, informację o 2 nieudanych seedach i status NIEUDANE
 
 ### Requirement: Rozkład wag globalnych (informacyjnie)
 Dla komórek global Syn1–3 raport SHALL podawać średnią i odchylenie standardowe rozkładu Dirichleta wag ważności oraz sumę odchyleń, uśrednione po seedach. Raport zestawia je z Rys. 2 i Appendix C papera (Syn1 ≈ [0.50, 0.50], Syn2 ≈ 0.25 na każdą z 4 cech; Σσ: Syn2 = 0.25, Syn3 = 0.49). Tych wartości nie obejmuje kryterium zgodności.

@@ -6,8 +6,8 @@ from typing import Any
 
 from bif.paths import ROOT
 from bif.reproduce.cells import SYN_GLOBAL, SYN_NAMES, Cell, base_hparams
-from bif.reproduce.criterion import load_reference, status, tolerance
-from bif.reproduce.results import Series, paper_ref, pick_winner, series
+from bif.reproduce.criterion import Status, load_reference, status, tolerance
+from bif.reproduce.results import Failures, Series, failures, paper_ref, pick_winner, series
 from bif.reproduce.store import hp_hash
 
 REPORT_FILE = ROOT / "docs" / "reproduction" / "bif-paper-results.md"
@@ -39,9 +39,11 @@ def _row(
     s: Series,
     seeds: list[int],
     hp_label: str,
+    failed: Failures,
 ) -> str:
     by_seed = s.get(k, {})
     values = [by_seed[x] for x in seeds if x in by_seed]
+    n_failed = len(failed.get(k, set()) & set(seeds))
     ref = paper_ref(ref_data, cell, k)
     complete = len(values) == len(seeds)
     if values:
@@ -50,12 +52,13 @@ def _row(
         ours = f"{_fmt(mean)} ± {_fmt(var**0.5)}"
     else:
         mean, ours = 0.0, "–"
-    st = status(mean if complete else None, ref, cell.metric)
+    st: Status = "NIEUDANE" if n_failed else status(mean if complete else None, ref, cell.metric)
+    n_col = f"{len(values)}/{len(seeds)}" + (f", {n_failed} NaN" if n_failed else "")
     sigma = "brak" if ref.sigma is None else _fmt(ref.sigma)
     k_col = "" if k is None else f" | {k}"
     return (
         f"| {DATASET_LABEL[cell.dataset]} | {VARIANT_LABEL[cell.variant]}{k_col} | {hp_label} "
-        f"| {ours} | {len(values)}/{len(seeds)} | {_fmt(ref.value)} ± {sigma} "
+        f"| {ours} | {n_col} | {_fmt(ref.value)} ± {sigma} "
         f"| {_fmt(tolerance(ref.sigma, cell.metric))} | **{st}** |"
     )
 
@@ -87,13 +90,19 @@ def _table(
         f"|---|---{k_sep}|---|---|---|---|---|---|",
     ]
     for cell in cells:
-        base = series(records, cell.cell_id, hp_hash(base_hparams(cell)), threads)
+        base_hash = hp_hash(base_hparams(cell))
+        base = series(records, cell.cell_id, base_hash, threads)
+        base_failed = failures(records, cell.cell_id, base_hash, threads)
         winner = pick_winner(cell, records, threads) if _was_tuned(records, cell, threads) else None
         for k in cell.k_values:
-            lines.append(_row(ref_data, cell, k, base, seeds, "bazowe"))
+            lines.append(_row(ref_data, cell, k, base, seeds, "bazowe", base_failed))
             if winner is not None:
-                tuned = series(records, cell.cell_id, hp_hash(winner), threads)
-                lines.append(_row(ref_data, cell, k, tuned, seeds, _tuned_label(winner)))
+                tuned_hash = hp_hash(winner)
+                tuned = series(records, cell.cell_id, tuned_hash, threads)
+                tuned_failed = failures(records, cell.cell_id, tuned_hash, threads)
+                lines.append(
+                    _row(ref_data, cell, k, tuned, seeds, _tuned_label(winner), tuned_failed)
+                )
     return lines
 
 
@@ -168,7 +177,9 @@ def render(cells: list[Cell], records: list[dict[str, Any]], seeds: list[int], t
         "",
         "Status: tolerancja = max(2·σ papera, próg); próg 0.02 dla MCC, 0.01 dla accuracy. "
         "**ZGODNE**: |średnia − paper| ≤ tolerancja; **LEPSZE**: powyżej; **ROZNICA**: poniżej; "
-        "**BRAK**: niepełna seria seedów. Warianty spoza `params.yml` używają hiperparametrów "
+        "**BRAK**: niepełna seria seedów; **NIEUDANE**: choć jeden seed dał nieskończone "
+        "przełączniki S (NaN/inf), kolumna n podaje ich liczbę, a średnia i std są tylko z "
+        "udanych seedów. Warianty spoza `params.yml` używają hiperparametrów "
         "bazowych datasetu; „po strojeniu” to najlepsza konfiguracja siatki lr × alpha × epochs "
         "wybrana na seedzie 0 **na zbiorze testowym** (wynik optymistyczny).",
         "",

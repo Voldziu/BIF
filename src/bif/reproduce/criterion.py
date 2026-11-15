@@ -5,7 +5,7 @@ from typing import Any, Literal
 import yaml
 
 Metric = Literal["mcc", "acc", "mnist"]
-Status = Literal["ZGODNE", "LEPSZE", "ROZNICA", "BRAK"]
+Status = Literal["ZGODNE", "LEPSZE", "ROZNICA", "BRAK", "NIEUDANE"]
 
 # minimum tolerance per metric (fractions): 0.02 MCC, 1 pp tabular accuracy, 0.01 MNIST accuracy
 MIN_TOLERANCE: dict[Metric, float] = {"mcc": 0.02, "acc": 0.01, "mnist": 0.01}

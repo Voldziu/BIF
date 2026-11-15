@@ -149,6 +149,23 @@ def write_to_csv(args: argparse.Namespace, accuracy: float, date: str) -> None:
         )
 
 
+class NonFiniteSwitchesError(RuntimeError):
+    """Importance switches S contain NaN or ±inf, so no metric can be computed from them.
+
+    Without this check `create_rank` would rank NaN last and every instance would "select" the
+    last k features, giving a plausible-looking but meaningless MCC/accuracy.
+    """
+
+
+def check_finite_switches(S: torch.Tensor, dataset: str) -> None:
+    bad = int((~torch.isfinite(S)).sum())
+    if bad:
+        raise NonFiniteSwitchesError(
+            f"{dataset}: switches S contain {bad} non-finite values (NaN/inf) "
+            f"out of {S.numel()}, shape {tuple(S.shape)}"
+        )
+
+
 @dataclass
 class Switches:
     """Importance switches S of one trained BIF model plus what is needed to evaluate them."""
@@ -269,6 +286,8 @@ def compute_switches(args: argparse.Namespace) -> Switches | None:
         inputs_test_samp = torch.Tensor(Xtst)
         datatypes_test_samp_arg = None
 
+    check_finite_switches(S, args.dataset)
+
     return Switches(
         S=S,
         inputs_test_samp=inputs_test_samp,
@@ -337,7 +356,11 @@ def main() -> None:
     for i in range(runs):
         run_args = copy.copy(args)
         run_args.seed = None if first_seed is None else first_seed + i
-        accuracy = run_once(run_args)
+        try:
+            accuracy = run_once(run_args)
+        except NonFiniteSwitchesError as e:
+            logger.error("run with seed %s failed: %s", run_args.seed, e)
+            sys.exit(1)
         if accuracy is not None:
             results.append(accuracy)
     if runs > 1 and len(results) > 1:

@@ -41,6 +41,21 @@ Skrypt przeniesiony z `src/bif/` do `experiments/` (to launcher, nie część pa
 - `mnist/switch_mnist_featimp.parse_args`: `--big-classifier` i `--big-selector` to `store_true` z `default=True`, więc zawsze są prawdziwe i gałęzie `BinarizedMnistNet` / `MnistPatchSelector` w `do_featimp_exp` są nieosiągalne z CLI. `local_switch_eval` dla `select_k == "mode"` nic nie robi (`pass`), a zebrane `accs` są tylko logowane, nie zwracane; `train_selector` wypełnia `training_loss_per_epoch`, ale nigdzie go nie używa.
 - `mnist/mnist_posthoc_accuracy_eval.BinarizedTestClassifier.__init__`: `label_a`/`label_b` są `int | None` (ładowanie wag tylko gdy oba podane), a `load_stored_weights` zakłada `int` i porównuje je bez sprawdzenia `None`; wołane wyłącznie z `__init__` po sprawdzeniu, więc w praktyce bezpieczne.
 
+## Znalezione podczas reprodukcji (niezmienione, kod z papera)
+
+Trzy poniższe błędy dają razem artefakt w wariancie inst-pe z `kl_term=1` (lokalna sieć ważności, point estimate z KL). Wagi sieci ważności stają się NaN, a ewaluacja zamienia NaN na ranking. Przykład: Syn3, seed 0, bazowe hiperparametry z `params.yml` plus `point_estimate=1`. Strata jest NaN od 6. iteracji, całe S na zbiorze testowym to NaN.
+
+Obejście w change'u `fix-inst-pe-kl-and-nan-guard`:
+- wariant inst-pe w `bif-reproduce` liczy się bez KL (Appendix B.1: point estimate bez KL-regularizera);
+- `bif.run.compute_switches` rzuca `NonFiniteSwitchesError`, gdy S zawiera NaN albo ±inf;
+- `bif-reproduce` zapisuje taki przebieg jako nieudany (status NIEUDANE).
+
+Samego wzoru nie naprawiamy, bo paper nie używał KL w pe.
+
+- **(a) KL pe-local liczony wzorem globalnym** – `featimp.loss_function`, gałąź `switch_nn and kl_term and point_estimate`. `phi_cand` ma kształt batch × cechy, ale `torch.sum(phi_cand)` sumuje po całej macierzy, a `hidden_dim` to liczba cech d, nie batch·d. Wynik nie jest średnią KL po instancjach, tylko KL jednego „Dirichleta” wymiaru batch·d z niespójną stałą.
+- **(b) annealing liczony z numeru epoki** – `featimp.train_switches`: `annealing_steps = 8000·epochs`, a `annealing_rate = beta_func(epoch)` dostaje numer epoki, nie krok. W epoce 0 waga KL wynosi dokładnie 0, później najwyżej (epochs−1)/(8000·epochs) < 1/8000, więc KL praktycznie nie działa. Strata to `BCE + 0·KLD`. Gdy φ = softplus(…) spada do zera, `lgamma`/`digamma` i ich gradienty (~1/φ²) przekraczają zakres float32. 0·inf daje NaN w gradiencie i wagach. To samo mnożenie jest w gałęzi globalnej z KL, której `bif-reproduce` nie używa.
+- **(c) remisy i NaN w rankingu** – `evaluation_metrics.create_rank`: losowa permutacja do łamania remisów jest nadpisywana przez `np.argsort(score)[::-1]`. NaN trafia na koniec porządku rosnącego, więc każda instancja z S = NaN „wybiera” ostatnie k cech. Z tego biorą się MCC identyczne na wszystkich seedach: −0.571 dla Syn3 (cechy 7–10 zamiast 0–3: TP=0, FP=4, FN=4, TN=3), −0.180 dla Syn4 i 0.610 dla Syn5.
+
 ## Niezgodności ze współczesnym numpy/torch (naprawione minimalnie)
 
 - syn4/syn5: `featimp.test_get_switches` budowało `np.array(relevant_features).squeeze(1)` z listy 1-krotek tablic indeksów o różnych długościach (2 lub 4 istotne cechy zależnie od próbki). Stare numpy (<1.24) robiło z tego tablicę obiektów (z ostrzeżeniem), numpy 2.x rzuca `ValueError: ... inhomogeneous shape`. syn6 jest jednorodne (zawsze 5 istotnych cech), więc tam wynik ma być zwykłą tablicą liczbową (jak dawniej). Zmiana: helper `evaluation_metrics.ragged_array` zwraca tablicę liczbową dla danych jednorodnych, a tablicę obiektów (`dtype=object`, 1-wymiarową, jak dawniej) tylko gdy `np.array` rzuci `ValueError` (dane nierówne); użyty w `featimp.test_get_switches` oraz w `evaluation_metrics.binary_classification_metrics` (gałąź `"syn"`: `switch_gtfeatures_positions` i `gtfeatures_positions`). Testy: `tests/test_smoke.py::test_syn_local_switches_run[syn4|syn6]`, `tests/test_ragged_array.py`.

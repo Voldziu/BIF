@@ -10,7 +10,7 @@ SEEDS = [0, 1]
 
 
 def rec(
-    cell_id: str, seed: int, value: float, k: int | None = None, **extra: Any
+    cell_id: str, seed: int, value: float | None, k: int | None = None, **extra: Any
 ) -> dict[str, Any]:
     cell = MATRIX[cell_id]
     hp = extra.pop("hparams", base_hparams(cell))
@@ -87,3 +87,14 @@ def test_report_rows_and_statuses() -> None:
 def test_report_is_deterministic() -> None:
     cells = list(MATRIX.values())
     assert render(cells, records(), SEEDS, 2) == render(cells, list(reversed(records())), SEEDS, 2)
+
+
+def test_report_row_with_failed_seeds() -> None:
+    recs = [rec("t1/syn5/inst-pe", s, v) for s, v in ((0, 0.70), (1, 0.80), (2, 0.90))]
+    recs += [rec("t1/syn5/inst-pe", s, None, failure="nonfinite_switches") for s in (3, 4)]
+    text = render(list(MATRIX.values()), recs, [0, 1, 2, 3, 4], threads=2)
+    row = next(line for line in text.splitlines() if line.startswith("| Syn5 (syn5) | inst, pe |"))
+    assert "0.800 ± 0.100" in row  # mean and std of the 3 successful seeds only
+    assert "3/5, 2 NaN" in row
+    assert "**NIEUDANE**" in row
+    assert "**NIEUDANE**: choć jeden seed" in text

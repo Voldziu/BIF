@@ -2,12 +2,12 @@
 
 Plik generowany przez `uv run bif-reproduce --report` z `outputs/reproduction/results.jsonl`; nie edytować ręcznie.
 
-- Commit(y): `e626ea5-dirty`
+- Commit(y): `3336d16-dirty`, `e626ea5-dirty`
 - Środowisko: `Darwin-arm64-Apple M5 Pro-torch2.14.1-threads2`
 - Wątki torch na przebieg: 2; seedy: 0, 1, 2, 3, 4
-- Ostatni przebieg: 2026-11-14T18:01:31+00:00
+- Ostatni przebieg: 2026-11-15T08:52:29+00:00
 
-Status: tolerancja = max(2·σ papera, próg); próg 0.02 dla MCC, 0.01 dla accuracy. **ZGODNE**: |średnia − paper| ≤ tolerancja; **LEPSZE**: powyżej; **ROZNICA**: poniżej; **BRAK**: niepełna seria seedów. Warianty spoza `params.yml` używają hiperparametrów bazowych datasetu; „po strojeniu” to najlepsza konfiguracja siatki lr × alpha × epochs wybrana na seedzie 0 **na zbiorze testowym** (wynik optymistyczny).
+Status: tolerancja = max(2·σ papera, próg); próg 0.02 dla MCC, 0.01 dla accuracy. **ZGODNE**: |średnia − paper| ≤ tolerancja; **LEPSZE**: powyżej; **ROZNICA**: poniżej; **BRAK**: niepełna seria seedów; **NIEUDANE**: choć jeden seed dał nieskończone przełączniki S (NaN/inf), kolumna n podaje ich liczbę, a średnia i std są tylko z udanych seedów. Warianty spoza `params.yml` używają hiperparametrów bazowych datasetu; „po strojeniu” to najlepsza konfiguracja siatki lr × alpha × epochs wybrana na seedzie 0 **na zbiorze testowym** (wynik optymistyczny).
 
 ## Tabela 1 – dane syntetyczne (MCC; σ z Tab. 3)
 
@@ -16,8 +16,8 @@ Status: tolerancja = max(2·σ papera, próg); próg 0.02 dla MCC, 0.01 dla accu
 | Syn1 (xor) | global (pe, bez KL) | bazowe | 1.000 ± 0.000 | 5/5 | 1.000 ± 0.000 | 0.020 | **ZGODNE** |
 | Syn1 (xor) | inst, samp | bazowe | 0.727 ± 0.360 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
 | Syn1 (xor) | inst, samp | po strojeniu (lr=0.001, alpha=0.1, epochs=10) | 0.968 ± 0.006 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
-| Syn1 (xor) | inst, pe | bazowe | 0.626 ± 0.302 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
-| Syn1 (xor) | inst, pe | po strojeniu (lr=0.001, alpha=0.01, epochs=10) | 0.370 ± 0.016 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
+| Syn1 (xor) | inst, pe | bazowe | 0.616 ± 0.279 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
+| Syn1 (xor) | inst, pe | po strojeniu (lr=0.05, alpha=0.01, epochs=5) | 0.982 ± 0.027 | 5/5 | 1.000 ± 0.000 | 0.020 | **ZGODNE** |
 | Syn2 (orange_skin) | global (pe, bez KL) | bazowe | 1.000 ± 0.000 | 5/5 | 1.000 ± 0.000 | 0.020 | **ZGODNE** |
 | Syn2 (orange_skin) | inst, samp | bazowe | 0.023 ± 0.062 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
 | Syn2 (orange_skin) | inst, samp | po strojeniu (lr=0.05, alpha=0.01, epochs=10) | 1.000 ± 0.000 | 5/5 | 1.000 ± 0.000 | 0.020 | **ZGODNE** |
@@ -26,18 +26,15 @@ Status: tolerancja = max(2·σ papera, próg); próg 0.02 dla MCC, 0.01 dla accu
 | Syn3 (nonlinear_additive) | global (pe, bez KL) | bazowe | 1.000 ± 0.000 | 5/5 | 0.850 ± 0.201 | 0.402 | **ZGODNE** |
 | Syn3 (nonlinear_additive) | inst, samp | bazowe | 0.681 ± 0.145 | 5/5 | 0.936 ± 0.107 | 0.214 | **ROZNICA** |
 | Syn3 (nonlinear_additive) | inst, samp | po strojeniu (lr=0.05, alpha=0.01, epochs=10) | 0.525 ± 0.315 | 5/5 | 0.936 ± 0.107 | 0.214 | **ROZNICA** |
-| Syn3 (nonlinear_additive) | inst, pe | bazowe | -0.571 ± 0.000 | 5/5 | 0.829 ± 0.201 | 0.402 | **ROZNICA** |
-| Syn3 (nonlinear_additive) | inst, pe | po strojeniu (lr=0.01, alpha=0.1, epochs=10) | 0.400 ± 0.027 | 5/5 | 0.829 ± 0.201 | 0.402 | **ROZNICA** |
+| Syn3 (nonlinear_additive) | inst, pe | bazowe | 0.556 ± 0.078 | 5/5 | 0.829 ± 0.201 | 0.402 | **ZGODNE** |
 | Syn4 (syn4) | inst, samp | bazowe | 0.856 ± 0.042 | 5/5 | 0.819 ± 0.019 | 0.038 | **ZGODNE** |
-| Syn4 (syn4) | inst, pe | bazowe | -0.180 ± 0.000 | 5/5 | 0.840 ± 0.015 | 0.030 | **ROZNICA** |
-| Syn4 (syn4) | inst, pe | po strojeniu (lr=0.01, alpha=0.01, epochs=5) | 0.535 ± 0.023 | 5/5 | 0.840 ± 0.015 | 0.030 | **ROZNICA** |
+| Syn4 (syn4) | inst, pe | bazowe | 0.645 ± 0.088 | 5/5 | 0.840 ± 0.015 | 0.030 | **ROZNICA** |
+| Syn4 (syn4) | inst, pe | po strojeniu (lr=0.05, alpha=0.01, epochs=10) | 0.645 ± 0.088 | 5/5 | 0.840 ± 0.015 | 0.030 | **ROZNICA** |
 | Syn5 (syn5) | inst, samp | bazowe | 0.844 ± 0.048 | 5/5 | 0.860 ± 0.010 | 0.020 | **ZGODNE** |
-| Syn5 (syn5) | inst, pe | bazowe | 0.610 ± 0.000 | 5/5 | 0.790 ± 0.061 | 0.122 | **ROZNICA** |
-| Syn5 (syn5) | inst, pe | po strojeniu (lr=0.01, alpha=0.1, epochs=5) | 0.610 ± 0.038 | 5/5 | 0.790 ± 0.061 | 0.122 | **ROZNICA** |
+| Syn5 (syn5) | inst, pe | bazowe | 0.748 ± 0.025 | 5/5 | 0.790 ± 0.061 | 0.122 | **ZGODNE** |
 | Syn6 (syn6) | inst, samp | bazowe | 0.639 ± 0.204 | 5/5 | 0.852 ± 0.025 | 0.050 | **ROZNICA** |
 | Syn6 (syn6) | inst, samp | po strojeniu (lr=0.01, alpha=0.1, epochs=10) | 0.680 ± 0.021 | 5/5 | 0.852 ± 0.025 | 0.050 | **ROZNICA** |
-| Syn6 (syn6) | inst, pe | bazowe | 0.078 ± 0.104 | 5/5 | 0.856 ± 0.093 | 0.186 | **ROZNICA** |
-| Syn6 (syn6) | inst, pe | po strojeniu (lr=0.01, alpha=1, epochs=5) | 0.737 ± 0.011 | 5/5 | 0.856 ± 0.093 | 0.186 | **ZGODNE** |
+| Syn6 (syn6) | inst, pe | bazowe | 0.818 ± 0.027 | 5/5 | 0.856 ± 0.093 | 0.186 | **ZGODNE** |
 
 ## Tabela 2 – dane rzeczywiste (accuracy na top-k cechach; σ z Tab. 5)
 

@@ -24,13 +24,14 @@ from bif.mnist.switch_mnist_featimp import make_parser as make_mnist_parser
 from bif.paths import DATA_DIR, OUTPUTS_DIR, ROOT
 from bif.reproduce.cells import SYN_GLOBAL, Cell
 from bif.reproduce.store import RESULTS_FILE, append_records, done_keys, hp_hash
-from bif.run import build_args, run_multi_k
+from bif.run import NonFiniteSwitchesError, build_args, run_multi_k
 from bif.utils.env import env_fingerprint
 from bif.utils.logger import ROOT_LOGGER_NAME, get_logger
 from bif.utils.seed import set_seed
 
 logger = get_logger(__name__)
 
+FAILURE_NONFINITE = "nonfinite_switches"
 SWITCH_KEYS = {"switch_nn", "point_estimate", "kl_term"}
 MAX_POOL_ROUNDS = 3  # a pool broken by a dying worker is replaced at most twice
 
@@ -113,8 +114,9 @@ def dirichlet_summary(args: Any) -> dict[str, Any]:
 
 
 def _record(
-    spec: RunSpec, k: int | None, value: float, threads: int, commit: str
+    spec: RunSpec, k: int | None, value: float | None, threads: int, commit: str
 ) -> dict[str, Any]:
+    """One result record; `value` is None for a failed run (see `_failed_records`)."""
     return {
         "cell_id": spec.cell.cell_id,
         "table": spec.cell.table,
@@ -150,7 +152,10 @@ def run_spec(spec: RunSpec, threads: int, commit: str) -> list[dict[str, Any]]:
 
     args = build_args({**spec.hparams, "dataset": cell.dataset, "seed": spec.seed})
     ks = cell.ks or [args.ktop_real]
-    values = run_multi_k(args, ks)
+    try:
+        values = run_multi_k(args, ks)
+    except NonFiniteSwitchesError as e:
+        return _failed_records(spec, threads, commit, str(e))
     if values is None:
         raise RuntimeError(f"{cell.cell_id}: switches were not tested")
     records = [_record(spec, k if cell.ks else None, v, threads, commit) for k, v in values.items()]
@@ -158,6 +163,22 @@ def run_spec(spec: RunSpec, threads: int, commit: str) -> list[dict[str, Any]]:
         summary = dirichlet_summary(args)
         for r in records:
             r["dirichlet"] = summary
+    return records
+
+
+def _failed_records(spec: RunSpec, threads: int, commit: str, detail: str) -> list[dict[str, Any]]:
+    """A run whose switches are NaN/inf: one record per k, without a value.
+
+    It is a result like any other (resume skips it, `--force` recomputes it), so a
+    deterministic failure is not retried on every invocation.
+    """
+    logger.warning("%s seed %s [%s]: %s", spec.cell.cell_id, spec.seed, spec.hp_hash, detail)
+    records = []
+    for k in spec.cell.k_values:
+        r = _record(spec, k, None, threads, commit)
+        r["failure"] = FAILURE_NONFINITE
+        r["failure_detail"] = detail
+        records.append(r)
     return records
 
 

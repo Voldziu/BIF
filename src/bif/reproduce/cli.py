@@ -7,7 +7,7 @@ from pathlib import Path
 from bif.reproduce.cells import Cell, base_hparams, build_matrix, select_cells
 from bif.reproduce.criterion import load_reference
 from bif.reproduce.report import REPORT_FILE, render, write_report
-from bif.reproduce.results import grid_hparams, needs_tuning, pick_winner
+from bif.reproduce.results import grid_hparams, grid_winner, needs_tuning
 from bif.reproduce.runner import RunSpec, default_jobs, execute, quiet_console
 from bif.reproduce.store import RESULTS_FILE, read_records
 from bif.utils.logger import get_logger
@@ -59,9 +59,14 @@ def run_tune(cells: list[Cell], seeds: list[int], a: argparse.Namespace, jobs: i
     records = read_records(a.results)
     final: list[RunSpec] = []
     for c in targets:
-        winner = pick_winner(c, records, a.threads_per_job)
+        winner, reason = grid_winner(c, records, a.threads_per_job)
         if winner is None:
-            logger.warning("%s: no complete grid run, not tuned", c.cell_id)
+            if reason == "all_failed":
+                logger.warning(
+                    "%s: every grid configuration failed (NaN/inf), not tuned", c.cell_id
+                )
+            else:
+                logger.warning("%s: no complete grid run, not tuned", c.cell_id)
             continue
         logger.info("%s: best grid configuration %s", c.cell_id, winner)
         final += [RunSpec(c, winner, s, "grid") for s in seeds]

@@ -1,11 +1,21 @@
 import copy
 import json
+import sys
 from pathlib import Path
 
 import pytest
+import torch
 from reference import lookup, record
 
-from bif.run import build_args, load_dataset_params, run_multi_k, run_once
+import bif.run
+from bif.paths import OUTPUTS_DIR
+from bif.run import (
+    NonFiniteSwitchesError,
+    build_args,
+    load_dataset_params,
+    run_multi_k,
+    run_once,
+)
 
 
 def test_build_args_loads_params_yml() -> None:
@@ -51,3 +61,34 @@ def test_reference_lookup_unknown_machine(tmp_path: Path) -> None:
     assert lookup("xor_seed0_mcc", "other-machine", ref) == 0.25
     with pytest.raises(ValueError):
         record("xor_seed0_mcc", "known", 0.9, ref)
+
+
+def _nan_switches(*args: object, **kwargs: object) -> tuple[torch.Tensor, None, None, torch.Tensor]:
+    S = torch.full((4, 11), 0.1)
+    S[1, 3] = float("nan")
+    return S, None, None, torch.zeros(4, 11)
+
+
+def test_non_finite_switches_raise(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bif.run, "train_switches", lambda *a, **k: None)
+    monkeypatch.setattr(bif.run, "test_get_switches", _nan_switches)
+    csv = OUTPUTS_DIR / "results" / "grad_results_xor.csv"
+    before = csv.read_text() if csv.exists() else ""
+    args = build_args({"dataset": "xor", "seed": 0, "switch_nn": 1, "point_estimate": 1})
+    with pytest.raises(NonFiniteSwitchesError, match="1 non-finite"):
+        run_once(copy.copy(args))
+    with pytest.raises(NonFiniteSwitchesError):
+        run_multi_k(copy.copy(args), [1, 3])
+    after = csv.read_text() if csv.exists() else ""
+    assert after == before  # no metric was written
+
+
+def test_main_exits_on_non_finite_switches(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(args: object) -> float:
+        raise NonFiniteSwitchesError("xor: switches S contain NaN")
+
+    monkeypatch.setattr(bif.run, "run_once", fail)
+    monkeypatch.setattr(sys, "argv", ["bif", "--dataset", "xor", "--seed", "0"])
+    with pytest.raises(SystemExit) as exc:
+        bif.run.main()
+    assert exc.value.code == 1

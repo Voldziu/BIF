@@ -6,11 +6,13 @@ from typing import Any
 import pytest
 from reference import check_reference
 
-from bif.reproduce import cli
+from bif.reproduce import cli, runner
 from bif.reproduce.cells import Cell, base_hparams, build_matrix, select_cells
-from bif.reproduce.results import grid_hparams, pick_winner
+from bif.reproduce.criterion import load_reference
+from bif.reproduce.results import grid_hparams, grid_winner, needs_tuning, pick_winner
 from bif.reproduce.runner import GroupResult, RunSpec, execute
 from bif.reproduce.store import append_records, hp_hash, read_records
+from bif.run import NonFiniteSwitchesError
 
 MATRIX = {c.cell_id: c for c in build_matrix()}
 # a short training keeps the runner tests fast; equality checks do not need converged switches
@@ -28,7 +30,11 @@ def test_matrix() -> None:
     assert {c.variant for c in MATRIX.values() if c.dataset == "syn6"} == {"inst-samp", "inst-pe"}
     xor_pe = base_hparams(MATRIX["t1/xor/inst-pe"])
     xor_samp = base_hparams(MATRIX["t1/xor/inst-samp"])
-    assert (xor_pe["switch_nn"], xor_pe["point_estimate"]) == (1, 1)
+    assert (xor_pe["switch_nn"], xor_pe["point_estimate"], xor_pe["kl_term"]) == (1, 1, 0)
+    # inst-pe has no KL even where params.yml sets kl_term: 1 (Appendix B.1)
+    assert base_hparams(MATRIX["t1/nonlinear_additive/inst-pe"])["kl_term"] == 0
+    # orange_skin already had kl_term 0, so its inst-pe records keep their hash
+    assert hp_hash(base_hparams(MATRIX["t1/orange_skin/inst-pe"])) == "cb480202b3"
     for key in ("lr", "epochs", "batch", "alpha", "num_Dir_samples"):
         assert xor_pe[key] == xor_samp[key]
     b1 = base_hparams(MATRIX["t2/credit/local-paper-b1"])
@@ -174,3 +180,63 @@ def test_dead_worker_groups_are_retried(tmp_path: Path, monkeypatch: pytest.Monk
     assert errors == []
     assert (tmp_path / "crashed").exists()
     assert {r["cell_id"] for r in read_records(results)} == {s.cell.cell_id for s in specs}
+
+
+def test_non_finite_run_is_recorded_as_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = []
+
+    def nan_run(args: Any, ks: list[int]) -> dict[int, float]:
+        calls.append(args.dataset)
+        raise NonFiniteSwitchesError(f"{args.dataset}: switches S contain NaN")
+
+    monkeypatch.setattr(runner, "run_multi_k", nan_run)
+    results = tmp_path / "r.jsonl"
+    spec = fast_spec("t2/credit/local-paper-b1", 2)
+    assert execute([spec], 1, 2, 1, results) == []  # a failed run is a result, not an error
+    recs = read_records(results)
+    assert [r["k"] for r in recs] == [1, 3, 5]
+    assert all(r["value"] is None and r["failure"] == "nonfinite_switches" for r in recs)
+    assert all("contain NaN" in r["failure_detail"] and r["seed"] == 2 for r in recs)
+
+    execute([spec], 1, 2, 1, results)
+    assert len(calls) == 1  # resume skips the failed run
+    execute([spec], 1, 2, 1, results, force=True)
+    assert len(calls) == 2
+
+
+def _result(cell: Cell, hp: dict[str, Any], seed: int, value: float | None) -> dict[str, Any]:
+    return {
+        "cell_id": cell.cell_id,
+        "k": None,
+        "seed": seed,
+        "value": value,
+        "hp_hash": hp_hash(hp),
+        "threads": 2,
+        "timestamp": "2026-11-15T10:00:00",
+    }
+
+
+def test_nieudane_cell_is_tuned() -> None:
+    cell = MATRIX["t1/syn6/inst-pe"]
+    base = base_hparams(cell)
+    # seed 1 failed; seed 0 alone would be ZGODNE (paper 0.856 +- 0.186)
+    recs = [_result(cell, base, 0, 0.85), _result(cell, base, 1, None)]
+    assert needs_tuning(load_reference(), cell, recs, [0, 1], 2)
+    assert not needs_tuning(load_reference(), cell, recs[:1], [0], 2)
+
+
+def test_grid_winner_skips_failed_configurations() -> None:
+    cell = MATRIX["t1/syn4/inst-pe"]
+    grid = grid_hparams(cell)
+    values: list[float | None] = [None, None] + [0.1 * (i % 7) for i in range(len(grid) - 2)]
+    recs = [_result(cell, hp, 0, v) for hp, v in zip(grid, values, strict=True)]
+    winner, reason = grid_winner(cell, recs, 2)
+    assert reason == "ok"
+    assert winner == grid[2 + values[2:].index(max(v for v in values if v is not None))]
+
+    all_failed = [_result(cell, hp, 0, None) for hp in grid]
+    assert grid_winner(cell, all_failed, 2) == (None, "all_failed")
+    assert grid_winner(cell, recs[:-1], 2) == (None, "incomplete")
+    assert pick_winner(cell, all_failed, 2) is None
