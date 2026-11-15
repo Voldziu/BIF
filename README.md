@@ -129,6 +129,7 @@ caffeinate -i uv run bif-reproduce --cells all     # all cells (macOS: keep the 
 uv run bif-reproduce --cells table1 --seeds 5      # a subset: table1, table2, mnist, a dataset or cell id
 caffeinate -i uv run bif-reproduce --tune          # grid-tune the cells with status ROZNICA or NIEUDANE
 uv run bif-reproduce --report                      # only (re)write the report
+uv run bif-reproduce --oracle --report             # upper bound of the global accuracy (Table 2), then the report
 ```
 
 - Results are appended to `outputs/reproduction/results.jsonl`; an interrupted series resumes
@@ -147,6 +148,12 @@ uv run bif-reproduce --report                      # only (re)write the report
   LEPSZE (above), ROZNICA (below), BRAK (incomplete series), NIEUDANE (a seed produced NaN/inf
   importance switches; such a run is stored without a value, not retried without `--force`, and
   `bif` exits with an error for it instead of reporting a metric).
+- `--oracle` computes, for adult and credit and k = 1, 3, 5, the best accuracy any set of k
+  features can reach under the evaluation protocol of `bif` (features outside the set replaced
+  by their test-set mean, model g in train mode), by trying every set (about 45 s). It is written
+  to `outputs/reproduction/oracle.json` and shown in the report below Table 2; it is
+  informative and does not change any status. Where the paper is above the bound (global k = 1),
+  no feature ranking can reproduce the paper's value under this protocol.
 - A full base run (110 runs) took 75 min on an Apple M5 Pro (18 cores, `--jobs 9`, 2 threads per job). Every `nonlinear_additive` run
   rewrites the tracked `data/synthetic/nonlinear_additive/` file; restore it afterwards with
   `git checkout -- data/synthetic/nonlinear_additive/`.

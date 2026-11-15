@@ -4,6 +4,7 @@
 from pathlib import Path
 from typing import Any
 
+from bif.checkpoints import G_CHECKPOINTS
 from bif.paths import ROOT
 from bif.reproduce.cells import SYN_GLOBAL, SYN_NAMES, Cell, base_hparams
 from bif.reproduce.criterion import Status, load_reference, status, tolerance
@@ -159,7 +160,85 @@ def _fig2(
     return lines
 
 
-def render(cells: list[Cell], records: list[dict[str, Any]], seeds: list[int], threads: int) -> str:
+def _mean_of(s: Series, k: int | None, seeds: list[int]) -> float | None:
+    by_seed = s.get(k, {})
+    values = [by_seed[x] for x in seeds if x in by_seed]
+    return sum(values) / len(values) if values and len(values) == len(seeds) else None
+
+
+ORACLE_COMMAND = "`uv run bif-reproduce --oracle`"
+
+
+def _oracle_section(
+    ref_data: dict[str, Any],
+    cells: list[Cell],
+    records: list[dict[str, Any]],
+    seeds: list[int],
+    threads: int,
+    oracle: dict[str, Any] | None,
+) -> list[str]:
+    """Upper bound of the global accuracy per (dataset, k); statuses are not affected."""
+    lines = [
+        "## Tab. 2 – górna granica global (informacyjnie)",
+        "",
+        "Najlepsze accuracy osiągalne przez dowolny zbiór k cech w protokole ewaluacji `bif` "
+        "(cechy spoza zbioru zastąpione średnią ze zbioru testowego, model g w trybie train). "
+        "Gdy paper przekracza granicę, żaden ranking cech nie da jego wyniku w tym protokole. "
+        "Statusy w Tab. 2 bez zmian.",
+        "",
+    ]
+    usable = {
+        (e["dataset"], e["k"]): e
+        for e in (oracle or {}).get("entries", [])
+        if e.get("g_checkpoint") == G_CHECKPOINTS.get(e["dataset"]) and e.get("threads") == threads
+    }
+    if not usable:
+        return [
+            *lines,
+            f"Granica nie jest policzona dla tego modelu g i liczby wątków: {ORACLE_COMMAND}.",
+        ]
+    lines += [
+        "| Dataset | k | Granica | Najlepsze cechy | Paper | Nasze global (bazowe / po strojeniu) | Uwaga |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    missing = False
+    for cell in cells:
+        if cell.table != "table2" or cell.variant != "global":
+            continue
+        base = series(records, cell.cell_id, hp_hash(base_hparams(cell)), threads)
+        winner = pick_winner(cell, records, threads) if _was_tuned(records, cell, threads) else None
+        tuned = series(records, cell.cell_id, hp_hash(winner), threads) if winner else None
+        for k in cell.k_values:
+            ref = paper_ref(ref_data, cell, k)
+            ours_base = _mean_of(base, k, seeds)
+            ours_tuned = _mean_of(tuned, k, seeds) if tuned is not None else None
+            ours = " / ".join("–" if v is None else _fmt(v) for v in (ours_base, ours_tuned))
+            entry = usable.get((cell.dataset, k))
+            if entry is None:
+                missing = True
+                lines.append(
+                    f"| {DATASET_LABEL[cell.dataset]} | {k} | – | – | {_fmt(ref.value)} | {ours} | brak granicy |"
+                )
+                continue
+            bound = float(entry["bound"])
+            note = "paper > granica (nieosiągalne w protokole kodu)" if ref.value > bound else ""
+            feats = ", ".join(str(f) for f in entry["best_features"])
+            lines.append(
+                f"| {DATASET_LABEL[cell.dataset]} | {k} | {_fmt(bound)} | {feats} "
+                f"| {_fmt(ref.value)} | {ours} | {note} |"
+            )
+    if missing:
+        lines += ["", f"Brakujące granice: {ORACLE_COMMAND}."]
+    return lines
+
+
+def render(
+    cells: list[Cell],
+    records: list[dict[str, Any]],
+    seeds: list[int],
+    threads: int,
+    oracle: dict[str, Any] | None = None,
+) -> str:
     ref_data = load_reference()
     used = [r for r in records if r["threads"] == threads]
     commits = sorted({r["git_commit"] for r in used}) or ["–"]
@@ -194,6 +273,8 @@ def render(cells: list[Cell], records: list[dict[str, Any]], seeds: list[int], t
         "Oba warianty local porównujemy z tym samym wierszem „Local” papera.",
         "",
         *_table(ref_data, by_table["table2"], records, seeds, threads, with_k=True),
+        "",
+        *_oracle_section(ref_data, by_table["table2"], records, seeds, threads, oracle),
         "",
         "## Tabela 4 / Rys. 3 – MNIST 3 vs 8 (post-hoc accuracy)",
         "",

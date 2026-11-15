@@ -70,6 +70,19 @@ Oba warianty local porównujemy z tym samym wierszem „Local” papera.
 | Credit | global (pe, bez KL) | 5 | bazowe | 0.912 ± 0.000 | 5/5 | 0.949 ± 0.002 | 0.010 | **ROZNICA** |
 | Credit | global (pe, bez KL) | 5 | po strojeniu (lr=0.05, alpha=0.01, epochs=5) | 0.949 ± 0.000 | 5/5 | 0.949 ± 0.002 | 0.010 | **ZGODNE** |
 
+## Tab. 2 – górna granica global (informacyjnie)
+
+Najlepsze accuracy osiągalne przez dowolny zbiór k cech w protokole ewaluacji `bif` (cechy spoza zbioru zastąpione średnią ze zbioru testowego, model g w trybie train). Gdy paper przekracza granicę, żaden ranking cech nie da jego wyniku w tym protokole. Statusy w Tab. 2 bez zmian.
+
+| Dataset | k | Granica | Najlepsze cechy | Paper | Nasze global (bazowe / po strojeniu) | Uwaga |
+|---|---|---|---|---|---|---|
+| Adult | 1 | 0.776 | 10 | 0.782 | 0.645 / 0.645 | paper > granica (nieosiągalne w protokole kodu) |
+| Adult | 3 | 0.829 | 4, 5, 10 | 0.765 | 0.647 / 0.737 |  |
+| Adult | 5 | 0.838 | 4, 5, 10, 11, 12 | 0.824 | 0.757 / 0.794 |  |
+| Credit | 1 | 0.945 | 13 | 0.961 | 0.832 / 0.945 | paper > granica (nieosiągalne w protokole kodu) |
+| Credit | 3 | 0.963 | 1, 9, 13 | 0.949 | 0.856 / 0.954 |  |
+| Credit | 5 | 0.967 | 1, 4, 9, 13, 16 | 0.949 | 0.912 / 0.949 |  |
+
 ## Tabela 4 / Rys. 3 – MNIST 3 vs 8 (post-hoc accuracy)
 
 | Dataset | Wariant | k | Hiperparametry | Nasze (średnia ± std) | n | Paper (± σ) | Tolerancja | Status |

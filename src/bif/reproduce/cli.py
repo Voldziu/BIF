@@ -6,9 +6,17 @@ from pathlib import Path
 
 from bif.reproduce.cells import Cell, base_hparams, build_matrix, select_cells
 from bif.reproduce.criterion import load_reference
+from bif.reproduce.oracle import (
+    ORACLE_DATASETS,
+    ORACLE_KS,
+    compute_oracle,
+    oracle_file,
+    read_oracle,
+    write_oracle,
+)
 from bif.reproduce.report import REPORT_FILE, render, write_report
 from bif.reproduce.results import grid_hparams, grid_winner, needs_tuning
-from bif.reproduce.runner import RunSpec, default_jobs, execute, quiet_console
+from bif.reproduce.runner import RunSpec, default_jobs, execute, git_commit, quiet_console
 from bif.reproduce.store import RESULTS_FILE, read_records
 from bif.utils.logger import get_logger
 
@@ -27,7 +35,7 @@ def make_parser() -> argparse.ArgumentParser:
         "--cells",
         default=None,
         help="comma list: all, table1, table2, mnist, a dataset or a cell id prefix "
-        "(default: all; with only --report nothing is run)",
+        "(default: all; with only --report and/or --oracle nothing is run)",
     )
     p.add_argument("--seeds", type=int, default=5, help="seeds 0..N-1 (default 5)")
     p.add_argument("--threads-per-job", type=int, default=DEFAULT_THREADS)
@@ -36,6 +44,11 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="rerun runs already in the results")
     p.add_argument("--tune", action="store_true", help="grid-tune cells with status ROZNICA")
     p.add_argument("--report", action="store_true", help="write the markdown report")
+    p.add_argument(
+        "--oracle",
+        action="store_true",
+        help="compute the exact upper bound of the global accuracy for Table 2 (about 45 s)",
+    )
     p.add_argument("--results", type=Path, default=RESULTS_FILE)
     p.add_argument("--report-path", type=Path, default=REPORT_FILE)
     return p
@@ -89,15 +102,23 @@ def main() -> None:
 
     seeds = list(range(a.seeds))
     jobs = a.jobs if a.jobs is not None else default_jobs(a.threads_per_job)
-    run = a.cells is not None or a.tune or not a.report
+    run = a.cells is not None or a.tune or not (a.report or a.oracle)
     errors: list[str] = []
     if run:
         errors += run_base(cells, seeds, a, jobs)
     if a.tune:
         errors += run_tune(cells, seeds, a, jobs)
+    if a.oracle:
+        path = oracle_file(a.results)
+        write_oracle(
+            compute_oracle(ORACLE_DATASETS, ORACLE_KS, a.threads_per_job, git_commit()), path
+        )
+        logger.info("oracle bounds written to %s", path)
     if a.report:
+        oracle = read_oracle(oracle_file(a.results))
         write_report(
-            render(matrix, read_records(a.results), seeds, a.threads_per_job), a.report_path
+            render(matrix, read_records(a.results), seeds, a.threads_per_job, oracle),
+            a.report_path,
         )
         logger.info("report written to %s", a.report_path)
     if errors:

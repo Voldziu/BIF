@@ -1,5 +1,7 @@
 import argparse
+import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -283,3 +285,45 @@ def test_records_of_another_model_g_are_stale(tmp_path: Path) -> None:
     assert len(orange_recs) == 1
     assert orange_recs[0]["g_checkpoint"] == "orange_skin_nn_LR_model0_epochs_500_acc_0.96.npy"
     assert [r["value"] for r in current if r["cell_id"] == xor.cell.cell_id] == [0.1]
+
+
+def test_oracle_option_writes_file_next_to_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results = tmp_path / "out" / "r.jsonl"
+    report = tmp_path / "report.md"
+    calls: list[tuple[list[str], list[int], int]] = []
+
+    def fake_compute(
+        datasets: list[str], ks: list[int], threads: int, commit: str
+    ) -> dict[str, Any]:
+        calls.append((datasets, ks, threads))
+        entry = {
+            "dataset": "credit",
+            "k": 1,
+            "bound": 0.9445,
+            "best_features": [13],
+            "g_checkpoint": G_CHECKPOINTS["credit"],
+            "threads": threads,
+        }
+        return {"protocol": "test", "entries": [entry]}
+
+    monkeypatch.setattr(cli, "compute_oracle", fake_compute)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bif-reproduce",
+            "--oracle",
+            "--report",
+            "--results",
+            str(results),
+            "--report-path",
+            str(report),
+        ],
+    )
+    cli.main()
+    assert calls == [(["adult_short", "credit"], [1, 3, 5], 2)]
+    assert json.loads((results.parent / "oracle.json").read_text())["entries"][0]["bound"] == 0.9445
+    assert "| Credit | 1 | 0.945 | 13 |" in report.read_text()
+    assert not results.exists()  # --oracle/--report alone run no cells

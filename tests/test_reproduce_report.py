@@ -117,3 +117,47 @@ def test_fig2_uses_newest_record_per_seed() -> None:
             line for line in text.splitlines() if line.startswith("| Syn2 (orange_skin) | 0.")
         )
         assert "0.5000, 0.5000 | 0.200 |" in row
+
+
+def oracle_entry(dataset: str, k: int, bound: float, **extra: Any) -> dict[str, Any]:
+    return {
+        "dataset": dataset,
+        "k": k,
+        "bound": bound,
+        "best_features": [10] if k == 1 else list(range(k)),
+        "g_checkpoint": G_CHECKPOINTS[dataset],
+        "threads": 2,
+        **extra,
+    }
+
+
+def test_oracle_section_flags_unreachable_paper_value() -> None:
+    recs = [rec("t2/adult_short/global", s, 0.645, k=1) for s in SEEDS]
+    oracle = {
+        "entries": [oracle_entry("adult_short", 1, 0.776), oracle_entry("adult_short", 3, 0.829)]
+    }
+    cells = list(MATRIX.values())
+    with_oracle = render(cells, recs, SEEDS, 2, oracle).splitlines()
+    adult_k1 = next(line for line in with_oracle if line.startswith("| Adult | 1 | 0.776 |"))
+    assert "| 10 |" in adult_k1 and "0.782" in adult_k1 and "0.645 / \u2013" in adult_k1
+    assert "paper > granica" in adult_k1
+    adult_k3 = next(line for line in with_oracle if line.startswith("| Adult | 3 | 0.829 |"))
+    assert "paper > granica" not in adult_k3  # paper 0.765 is reachable
+    assert any(line.startswith("| Credit | 1 | \u2013 |") for line in with_oracle)  # no bound yet
+    # statuses of Table 2 do not depend on the bound
+    status_rows = [line for line in with_oracle if line.startswith("| Adult | global")]
+    assert status_rows == [
+        line
+        for line in render(cells, recs, SEEDS, 2).splitlines()
+        if line.startswith("| Adult | global")
+    ]
+
+
+def test_oracle_section_without_usable_bound() -> None:
+    cells = list(MATRIX.values())
+    stale = {"entries": [oracle_entry("adult_short", 1, 0.776, g_checkpoint="other.npy")]}
+    other_threads = {"entries": [oracle_entry("adult_short", 1, 0.776, threads=6)]}
+    for oracle in (None, stale, other_threads):
+        text = render(cells, records(), SEEDS, 2, oracle)
+        assert "Granica nie jest policzona" in text and "`uv run bif-reproduce --oracle`" in text
+        assert "| Adult | 1 | 0.776" not in text
