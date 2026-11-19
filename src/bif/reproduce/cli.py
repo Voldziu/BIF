@@ -6,6 +6,7 @@ from pathlib import Path
 
 from bif.reproduce.cells import Cell, base_hparams, build_matrix, select_cells
 from bif.reproduce.criterion import load_reference
+from bif.reproduce.memory import DEFAULT_BUDGET_FRACTION
 from bif.reproduce.oracle import (
     ORACLE_DATASETS,
     ORACLE_KS,
@@ -25,6 +26,13 @@ logger = get_logger(__name__)
 DEFAULT_THREADS = 2
 
 
+def positive_gb(text: str) -> float:
+    value = float(text)
+    if not value > 0:  # also rejects nan
+        raise argparse.ArgumentTypeError(f"expected a positive number of GB, got {text!r}")
+    return value
+
+
 def make_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="bif-reproduce",
@@ -41,6 +49,14 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--threads-per-job", type=int, default=DEFAULT_THREADS)
     p.add_argument("--jobs", type=int, default=None, help="default: cpu_count // threads")
     p.add_argument("--mnist-jobs", type=int, default=2)
+    p.add_argument(
+        "--mem-budget",
+        type=positive_gb,
+        default=None,
+        metavar="GB",
+        help="estimated peak RAM of the groups running at once, GB = 2**30 bytes "
+        f"(default: {DEFAULT_BUDGET_FRACTION * 100:.0f}%% of physical RAM)",
+    )
     p.add_argument("--force", action="store_true", help="rerun runs already in the results")
     p.add_argument("--tune", action="store_true", help="grid-tune cells with status ROZNICA")
     p.add_argument("--report", action="store_true", help="write the markdown report")
@@ -56,7 +72,9 @@ def make_parser() -> argparse.ArgumentParser:
 
 def run_base(cells: list[Cell], seeds: list[int], a: argparse.Namespace, jobs: int) -> list[str]:
     specs = [RunSpec(c, base_hparams(c), s) for c in cells for s in seeds]
-    return execute(specs, jobs, a.threads_per_job, a.mnist_jobs, a.results, a.force)
+    return execute(
+        specs, jobs, a.threads_per_job, a.mnist_jobs, a.results, a.force, mem_budget_gb=a.mem_budget
+    )
 
 
 def run_tune(cells: list[Cell], seeds: list[int], a: argparse.Namespace, jobs: int) -> list[str]:
@@ -68,7 +86,9 @@ def run_tune(cells: list[Cell], seeds: list[int], a: argparse.Namespace, jobs: i
     if not targets:
         return []
     grid = [RunSpec(c, hp, 0, "grid") for c in targets for hp in grid_hparams(c)]
-    errors = execute(grid, jobs, a.threads_per_job, a.mnist_jobs, a.results, a.force)
+    errors = execute(
+        grid, jobs, a.threads_per_job, a.mnist_jobs, a.results, a.force, mem_budget_gb=a.mem_budget
+    )
     records = read_records(a.results)
     final: list[RunSpec] = []
     for c in targets:
@@ -84,7 +104,9 @@ def run_tune(cells: list[Cell], seeds: list[int], a: argparse.Namespace, jobs: i
         logger.info("%s: best grid configuration %s", c.cell_id, winner)
         final += [RunSpec(c, winner, s, "grid") for s in seeds]
     # --force applies to the grid only; the winner's seed-0 run is reused
-    return errors + execute(final, jobs, a.threads_per_job, a.mnist_jobs, a.results)
+    return errors + execute(
+        final, jobs, a.threads_per_job, a.mnist_jobs, a.results, mem_budget_gb=a.mem_budget
+    )
 
 
 def main() -> None:

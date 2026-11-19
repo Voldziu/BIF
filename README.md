@@ -127,6 +127,7 @@ Intrusion, Diabetes and the benchmark methods are not included.
 ```
 uv run bif-reproduce --list                        # the cells, no computation
 caffeinate -i uv run bif-reproduce --cells all     # all cells (macOS: keep the machine awake)
+caffeinate -i uv run bif-reproduce --cells all --mem-budget 12   # the same with at most 12 GB of estimated RAM
 uv run bif-reproduce --cells table1 --seeds 5      # a subset: table1, table2, mnist, a dataset or cell id
 caffeinate -i uv run bif-reproduce --tune          # grid-tune the cells with status ROZNICA or NIEUDANE
 uv run bif-reproduce --report                      # only (re)write the report
@@ -140,6 +141,26 @@ uv run bif-reproduce --oracle --report             # upper bound of the global a
   results, so it is fixed for the whole series and stored with every record; with the same thread
   count `--jobs 1` and `--jobs N` give identical values. The GPU is not used: the models are small
   and GPU results would not match the CPU reference bit for bit.
+- Memory limits the parallelism, not the cores. With Dirichlet sampling a run pushes
+  `batch × num_Dir_samples` rows through model g in every training step, so one process needs
+  up to 5 GB (Syn3 inst-samp; adult local-params 3.3 GB); point-estimate runs and MNIST need
+  about 0.5 GB. The test of the switches computes only the importance network: the paper's code
+  also ran model g over all `n_test × num_Dir_samples` rows with autograd on and discarded the
+  output, which took up to 13 GB (adult) with identical results.
+  - `bif-reproduce` estimates the peak RAM of every group of runs from its hyperparameters
+    (`src/bif/reproduce/memory.py`, calibrated on an M5 Pro with a 20% margin). A group starts only
+    when the estimates of the running groups fit into `--mem-budget GB` (default: 70% of the
+    physical RAM, GB = 2^30 bytes). `--jobs` stays the upper limit on processes.
+  - A group estimated above the budget runs alone, with a warning.
+  - Groups start from the most expensive one, each in a fresh process. Every record stores the
+    wall time of its group (`group_seconds`) and the peak RSS of the group's process
+    (`group_max_rss_mb`, `null` with `--jobs 1`). The log warns when a group used more than
+    estimated.
+- On 24 GB of RAM keep the defaults (`--jobs 9`, budget 16.8 GB). If other applications hold a
+  lot of memory, lower the budget, e.g. `--mem-budget 12`. More processes do not make a series
+  faster once memory runs out: the system compresses and swaps memory, `kernel_task` takes the
+  CPU, and the processes wait. Before the budget existed, `--jobs 9` on 24 GB ended in 11 GB of
+  swap with 65% of the cores idle.
 - Variants missing from `params.yml` use the dataset's base hyperparameters with only
   `switch_nn` / `point_estimate` / `kl_term` changed; inst-pe is always run without KL
   (`kl_term=0`, Appendix B.1). `--tune` searches lr x alpha x epochs
@@ -155,7 +176,10 @@ uv run bif-reproduce --oracle --report             # upper bound of the global a
   to `outputs/reproduction/oracle.json` and shown in the report below Table 2; it is
   informative and does not change any status. Where the paper is above the bound (global k = 1),
   no feature ranking can reproduce the paper's value under this protocol.
-- A full base run (110 runs) took 75 min on an Apple M5 Pro (18 cores, `--jobs 9`, 2 threads per job). Every `nonlinear_additive` run
+- A full base run (110 runs in 45 groups) takes 13 min on an Apple M5 Pro (18 cores, 24 GB) with
+  the defaults (`--jobs 9`, budget 16.8 GB, 2 threads per job), with up to 7 groups at once and
+  0.9 GB written to swap in two short bursts. Before the memory budget and the lighter test of
+  the switches it took 75 min, and 9 processes on 24 GB ended in 11 GB of swap. Every `nonlinear_additive` run
   rewrites the tracked `data/synthetic/nonlinear_additive/` file; restore it afterwards with
   `git checkout -- data/synthetic/nonlinear_additive/`.
 - MNIST is downloaded on first use. Behind a TLS-inspecting proxy Python may reject the

@@ -175,11 +175,15 @@ class Model_switchlearning(nn.Module):
     #
     #     return output, SstackT
 
-    def forward(
-        self, x: torch.Tensor, mini_batch_size: int
-    ) -> tuple[
-        torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, None
-    ]:  # x is mini_batch_size by input_dim
+    def importance(
+        self, x: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:  # x is mini_batch_size by input_dim
+        """phi, the switches S and pre_phi of the importance network, before model g.
+
+        S is [batch x feat] for a point estimate, else [batch x feat x num_samps] (Dirichlet
+        samples from Gamma draws). `forward` runs model g on top of this; g draws no random
+        numbers, so calling this alone gives the same S and leaves the RNG in the same state.
+        """
         output = self.phi_fc1(x)
         # output = nn.functional.relu(self.phi_fc1(x))
         output = self.fc1_bn1(output)
@@ -196,12 +200,6 @@ class Model_switchlearning(nn.Module):
             # S = phi / torch.sum(phi)
             # there is a switch vector for each sample
             S = phi / torch.sum(phi, dim=1).unsqueeze(dim=1)  # [batch x featnum]
-            output = x * S
-            output = self.fc1(output)  # samples*batchsize, dimension
-            output = self.bn1(output)
-            output = nn.functional.relu(self.fc2(output))
-            output = self.bn2(output)
-            output = self.fc4(output)
 
         else:
             """ draw Gamma RVs using phi and 1 """
@@ -241,6 +239,24 @@ class Model_switchlearning(nn.Module):
                 assert not (norm_sum == 0).any()
                 S = gamma_samps / norm_sum  # normalize in feature dimension
 
+        return phi, S, pre_phi
+
+    def forward(
+        self, x: torch.Tensor, mini_batch_size: int
+    ) -> tuple[
+        torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, None
+    ]:  # x is mini_batch_size by input_dim
+        phi, S, pre_phi = self.importance(x)
+
+        if self.point_estimate:
+            output = x * S
+            output = self.fc1(output)  # samples*batchsize, dimension
+            output = self.bn1(output)
+            output = nn.functional.relu(self.fc2(output))
+            output = self.bn2(output)
+            output = self.fc4(output)
+
+        else:
             x_samps = torch.einsum(
                 "ij,ijk -> ikj", (x, S)
             )  # x: minibatch by feat_dim, samps_mat: minibatch by feat_dim by num_samps

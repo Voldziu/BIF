@@ -14,7 +14,7 @@ from bif.reproduce.cells import Cell, base_hparams, build_matrix, select_cells
 from bif.reproduce.criterion import load_reference
 from bif.reproduce.results import grid_hparams, grid_winner, needs_tuning, pick_winner
 from bif.reproduce.runner import GroupResult, RunSpec, execute
-from bif.reproduce.store import append_records, hp_hash, read_records
+from bif.reproduce.store import append_records, hp_hash, read_records, run_key
 from bif.run import NonFiniteSwitchesError
 
 MATRIX = {c.cell_id: c for c in build_matrix()}
@@ -63,6 +63,49 @@ def test_resume_skips_done_runs(tmp_path: Path) -> None:
     assert len(read_records(results)) == n  # nothing recomputed
     execute([spec], jobs=1, threads=2, mnist_jobs=1, results=results, force=True)
     assert len(read_records(results)) == n + 1
+
+
+def test_records_carry_the_group_measurement(tmp_path: Path) -> None:
+    # seed 7 is used by no other test, so concurrent test runs do not share switch checkpoints
+    specs = [fast_spec(f"t1/xor/{v}", 7) for v in ("global", "inst-samp", "inst-pe")]
+    assert len(runner.group_runs(specs)) == 1
+    for jobs in (2, 1):
+        results = tmp_path / f"jobs{jobs}.jsonl"
+        assert execute(specs, jobs, 2, 1, results) == []
+        recs = read_records(results)
+        assert len(recs) == 3 and all(r["group_seconds"] > 0 for r in recs)
+        assert len({(r["group_seconds"], r["group_max_rss_mb"]) for r in recs}) == 1  # one group
+        if jobs == 2:  # a fresh process per group: the peak RSS is the group's own
+            assert recs[0]["group_max_rss_mb"] > 0
+        else:  # the main process: its peak includes everything before, so it is not recorded
+            assert recs[0]["group_max_rss_mb"] is None
+
+
+def test_legacy_record_without_measurement_counts_as_done(tmp_path: Path) -> None:
+    results = tmp_path / "r.jsonl"
+    spec = fast_spec("t1/xor/inst-samp", 0)
+    legacy = {  # written before the group_seconds and group_max_rss_mb fields existed
+        "cell_id": spec.cell.cell_id,
+        "dataset": spec.cell.dataset,
+        "hp_hash": spec.hp_hash,
+        "seed": 0,
+        "threads": 2,
+        "k": None,
+        "value": 0.25,
+        "g_checkpoint": G_CHECKPOINTS["xor"],
+        "timestamp": "2026-11-15T10:00:00",
+    }
+    append_records([legacy], results)
+    (record,) = read_records(results)
+    assert run_key(record) == run_key({**record, "group_seconds": 1.0, "group_max_rss_mb": 900.0})
+    calls: list[list[RunSpec]] = []
+
+    def worker(specs: list[RunSpec], threads: int, commit: str) -> GroupResult:
+        calls.append(specs)
+        return GroupResult()
+
+    assert execute([spec], 1, 2, 1, results, worker=worker) == []
+    assert calls == []
 
 
 def test_runner_matches_bif_reference(tmp_path: Path) -> None:
@@ -121,7 +164,10 @@ def test_tune_only_roznica_cells(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
         lr_ok, alpha_ok, epochs_ok = hp["lr"] == 0.05, hp["alpha"] == 1, hp["epochs"] == 10
         return float(0.5 + 0.1 * lr_ok + 0.2 * alpha_ok + 0.15 * epochs_ok)
 
+    budgets: list[float | None] = []
+
     def fake_execute(specs: list[RunSpec], *args: Any, **kwargs: Any) -> list[str]:
+        budgets.append(kwargs.get("mem_budget_gb"))
         done = {(r["cell_id"], r["hp_hash"], r["seed"]) for r in read_records(results)}
         recs = [
             {
@@ -142,7 +188,9 @@ def test_tune_only_roznica_cells(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
         return []
 
     monkeypatch.setattr(cli, "execute", fake_execute)
-    a = argparse.Namespace(threads_per_job=2, mnist_jobs=1, results=results, force=False)
+    a = argparse.Namespace(
+        threads_per_job=2, mnist_jobs=1, results=results, force=False, mem_budget=12.5
+    )
     cli.run_base([good, bad], seeds, a, 1)
     cli.run_tune([good, bad], seeds, a, 1)
 
@@ -155,6 +203,7 @@ def test_tune_only_roznica_cells(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     winner_seeds = {r["seed"] for r in records if r["hp_hash"] == hp_hash(winner)}
     assert winner_seeds == set(seeds)
     assert len(grid_hparams(bad)) == 18
+    assert budgets == [12.5, 12.5, 12.5]  # base runs, the grid and the winner on all seeds
 
 
 def crash_once_group(specs: list[RunSpec], threads: int, commit: str) -> GroupResult:
@@ -206,6 +255,7 @@ def test_non_finite_run_is_recorded_as_failed(
     assert all(r["value"] is None and r["failure"] == "nonfinite_switches" for r in recs)
     assert all("contain NaN" in r["failure_detail"] and r["seed"] == 2 for r in recs)
     assert all(r["g_checkpoint"] == G_CHECKPOINTS["credit"] for r in recs)
+    assert all(r["group_seconds"] > 0 and r["group_max_rss_mb"] is None for r in recs)
 
     execute([spec], 1, 2, 1, results)
     assert len(calls) == 1  # resume skips the failed run

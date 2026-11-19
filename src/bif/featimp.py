@@ -291,17 +291,15 @@ def train_switches(
         # load model g and freeze it
         model.load_state_dict(loaded_model[()][repeat_idx], strict=False)
         if args.set_hooks:
-            # in case you use pre-trained classifier
-            model.fc1.weight.register_hook(lambda grad: grad * 0)  # type: ignore[no-untyped-call]  # torch's register_hook is untyped
-            model.fc2.weight.register_hook(lambda grad: grad * 0)  # type: ignore[no-untyped-call]  # torch's register_hook is untyped
-            model.fc4.weight.register_hook(lambda grad: grad * 0)  # type: ignore[no-untyped-call]  # torch's register_hook is untyped
-            # h = model.bn1.weight.register_hook(lambda grad: grad * 0)
-            # h = model.bn2.weight.register_hook(lambda grad: grad * 0)
-            model.fc1.bias.register_hook(lambda grad: grad * 0)  # type: ignore[no-untyped-call]  # torch's register_hook is untyped
-            model.fc2.bias.register_hook(lambda grad: grad * 0)  # type: ignore[no-untyped-call]  # torch's register_hook is untyped
-            model.fc4.bias.register_hook(lambda grad: grad * 0)  # type: ignore[no-untyped-call]  # torch's register_hook is untyped
-            # h = model.bn1.bias.register_hook(lambda grad: grad * 0)
-            # h = model.bn2.bias.register_hook(lambda grad: grad * 0)
+            # in case you use pre-trained classifier: freeze fc1, fc2 and fc4 of model g.
+            # The paper's code registered `grad * 0` hooks on these weights and biases, so
+            # autograd still computed their gradients over all batch * num_Dir_samples rows;
+            # without requires_grad their grad stays None and Adam skips them, which gives the
+            # same updates (see REFACTOR_PROBLEMS.md). BatchNorm (bn1, bn2) is not frozen and
+            # keeps learning, as in the paper's code.
+            for layer in (model.fc1, model.fc2, model.fc4):
+                for p in layer.parameters():
+                    p.requires_grad_(False)
 
         ############################################
         # perform training
@@ -507,7 +505,16 @@ def test_get_switches(
     # run the forward test on the original all features to get the S importance values
     inputs_test_samp = torch.Tensor(inputs_test_samp)
     model.eval()
-    _outputs, _phi, S, _phi_est, _var_phi = model(inputs_test_samp, batch)
+    # Only S is needed (to rank the features), not the graph of g's activations over all
+    # n_test * num_Dir_samples rows that autograd would keep until the end of the pass.
+    # Same ops and RNG draws as with autograd, so S is bit-identical.
+    with torch.no_grad():
+        if isinstance(model, Model_switchlearning):
+            # S comes from the importance network before model g, and g (no RNG, eval mode)
+            # only produced outputs that were discarded: skip it, S and the RNG stay the same.
+            _phi, S, _pre_phi = model.importance(inputs_test_samp)
+        else:
+            _outputs, _phi, S, _phi_est, _var_phi = model(inputs_test_samp, batch)
     torch.set_printoptions(profile="full")  # type: ignore[no-untyped-call]  # torch's set_printoptions is untyped
 
     return S, datatypes_test_samp_arg, datatypes_test_samp, inputs_test_samp

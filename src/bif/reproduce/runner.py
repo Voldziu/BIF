@@ -7,11 +7,11 @@ import subprocess
 import time
 from collections import defaultdict
 from collections.abc import Callable
-from concurrent.futures import Future, ProcessPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from multiprocessing import get_context
+from multiprocessing import get_context, parent_process
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +24,14 @@ from bif.mnist.switch_mnist_featimp import do_featimp_exp
 from bif.mnist.switch_mnist_featimp import make_parser as make_mnist_parser
 from bif.paths import DATA_DIR, OUTPUTS_DIR, ROOT
 from bif.reproduce.cells import SYN_GLOBAL, Cell
+from bif.reproduce.memory import (
+    DEFAULT_BUDGET_FRACTION,
+    default_budget_gb,
+    estimate_gb,
+    order_groups,
+    peak_rss_mb,
+    physical_ram_gb,
+)
 from bif.reproduce.store import RESULTS_FILE, append_records, done_keys, hp_hash
 from bif.run import NonFiniteSwitchesError, build_args, run_multi_k
 from bif.utils.env import env_fingerprint
@@ -34,7 +42,8 @@ logger = get_logger(__name__)
 
 FAILURE_NONFINITE = "nonfinite_switches"
 SWITCH_KEYS = {"switch_nn", "point_estimate", "kl_term"}
-MAX_POOL_ROUNDS = 3  # a pool broken by a dying worker is replaced at most twice
+# attempts of a group whose worker process dies
+MAX_POOL_ROUNDS = 3
 
 
 @dataclass(frozen=True)
@@ -53,6 +62,10 @@ class RunSpec:
 class GroupResult:
     records: list[dict[str, Any]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+
+
+# runs a group: (specs, threads, commit) -> result; `run_group` or a fake in tests
+Worker = Callable[[list[RunSpec], int, str], GroupResult]
 
 
 class _ConsoleFilter(logging.Filter):
@@ -185,7 +198,14 @@ def _failed_records(spec: RunSpec, threads: int, commit: str, detail: str) -> li
 
 
 def run_group(specs: list[RunSpec], threads: int, commit: str) -> GroupResult:
-    """Worker entry point: runs specs one after another (they may share checkpoint files)."""
+    """Worker entry point: runs specs one after another (they may share checkpoint files).
+
+    Every record gets the wall time of the whole group, `group_seconds`, and the peak RSS
+    of its process, `group_max_rss_mb` (MB = 2**20 bytes). `execute` runs every group in a
+    fresh process of its own, so the peak is the group's own; in the main process
+    (`--jobs 1`) it would include earlier groups, so it is None there.
+    """
+    start = time.perf_counter()
     quiet_console()
     torch.set_num_threads(threads)
     result = GroupResult()
@@ -194,6 +214,11 @@ def run_group(specs: list[RunSpec], threads: int, commit: str) -> GroupResult:
             result.records.extend(run_spec(spec, threads, commit))
         except (Exception, SystemExit) as e:  # bif.run reports some errors via sys.exit
             result.errors.append(f"{spec.cell.cell_id} seed {spec.seed} [{spec.hp_hash}]: {e!r}")
+    seconds = time.perf_counter() - start
+    rss = peak_rss_mb() if parent_process() is not None else None
+    for r in result.records:
+        r["group_seconds"] = seconds
+        r["group_max_rss_mb"] = rss
     return result
 
 
@@ -225,6 +250,101 @@ def prefetch_mnist() -> None:
         datasets.MNIST(DATA_DIR, train=train, download=True)
 
 
+@dataclass(eq=False)
+class _Group:
+    """A group of runs in the queue or in flight."""
+
+    specs: list[RunSpec]
+    gb: float  # estimated peak RAM of its process
+    rank: int  # place in the LPT order
+    attempts: int = 0
+
+    @property
+    def mnist(self) -> bool:
+        return self.specs[0].cell.table == "mnist"
+
+    @property
+    def label(self) -> str:
+        return _runs_label(self.specs)
+
+
+@dataclass
+class _Series:
+    """Progress of one `execute` call: errors and the most groups and GB in flight at once."""
+
+    total: int
+    jobs: int
+    budget: float
+    results: Path
+    errors: list[str] = field(default_factory=list)
+    finished: int = 0
+    max_groups: int = 0
+    max_gb: float = 0.0
+    t0: float = field(default_factory=time.perf_counter)
+
+    def start(self, group: _Group, in_flight: list[_Group]) -> None:
+        """Logs a group that has just started; `in_flight` includes it."""
+        gb = sum(g.gb for g in in_flight)
+        self.max_groups = max(self.max_groups, len(in_flight))
+        self.max_gb = max(self.max_gb, gb)
+        if group.gb > self.budget:
+            logger.warning(
+                "%s: estimate %.1f GB exceeds the memory budget %.1f GB, the group runs alone",
+                group.label,
+                group.gb,
+                self.budget,
+            )
+        logger.info(
+            "group %d/%d started%s: %s; estimate %.1f GB, "
+            "in flight: %d of %d jobs, %.1f of %.1f GB",
+            group.rank + 1,
+            self.total,
+            f" (attempt {group.attempts})" if group.attempts > 1 else "",
+            group.label,
+            group.gb,
+            len(in_flight),
+            self.jobs,
+            gb,
+            self.budget,
+        )
+
+    def finish(self, group: _Group, res: GroupResult) -> None:
+        append_records(res.records, self.results)
+        self.errors.extend(res.errors)
+        for err in res.errors:
+            logger.warning("run failed: %s", err)
+        rss = [r["group_max_rss_mb"] for r in res.records if r.get("group_max_rss_mb") is not None]
+        if rss and max(rss) / 1024 > group.gb:
+            logger.warning(
+                "%s: peak RSS %.2f GB exceeds the estimate %.2f GB",
+                group.label,
+                max(rss) / 1024,
+                group.gb,
+            )
+        self.finished += 1
+        elapsed = time.perf_counter() - self.t0
+        logger.info(
+            "group %d/%d done (%d records); %d/%d groups done, elapsed %.0f s, eta %.0f s",
+            group.rank + 1,
+            self.total,
+            len(res.records),
+            self.finished,
+            self.total,
+            elapsed,
+            elapsed / self.finished * (self.total - self.finished),
+        )
+
+    def close(self) -> None:
+        logger.info(
+            "series done in %.0f s; peak in flight: %d of %d jobs, %.1f of %.1f GB (estimated)",
+            time.perf_counter() - self.t0,
+            self.max_groups,
+            self.jobs,
+            self.max_gb,
+            self.budget,
+        )
+
+
 def execute(
     specs: list[RunSpec],
     jobs: int,
@@ -232,13 +352,21 @@ def execute(
     mnist_jobs: int,
     results: Path = RESULTS_FILE,
     force: bool = False,
-    worker: Callable[[list[RunSpec], int, str], GroupResult] | None = None,
+    worker: Worker | None = None,
+    *,
+    mem_budget_gb: float | None = None,
 ) -> list[str]:
-    """Run all pending specs; records are appended by this (main) process only. Returns errors.
+    """Run all pending specs, heaviest groups first; returns the errors.
 
-    A worker process that dies breaks its whole pool and fails every pending future with
-    `BrokenProcessPool`; those groups are retried in a fresh pool (`MAX_POOL_ROUNDS` in all),
-    so one crash does not cost the rest of the series.
+    Records are appended by this (main) process only. With `jobs > 1` every group runs in a
+    fresh spawned process. A group starts when its estimated peak RAM fits into what the
+    groups in flight leave of `mem_budget_gb` (GB = 2**30 bytes; default:
+    `DEFAULT_BUDGET_FRACTION` of physical RAM), with at most `jobs` groups and
+    `max(1, mnist_jobs)` MNIST groups at once; a group estimated above the whole budget runs
+    alone. `jobs <= 1` runs the groups in this process, in the same order.
+
+    A group whose worker process dies (`BrokenProcessPool`) goes back to the queue, at most
+    `MAX_POOL_ROUNDS` attempts in all, so one crash does not cost the rest of the series.
     """
     work = run_group if worker is None else worker
     quiet_console()
@@ -246,91 +374,140 @@ def execute(
     skipped = len(specs) - len(todo)
     if skipped:
         logger.info("%d runs already in %s, skipped", skipped, results)
-    groups = group_runs(todo)
+    groups = order_groups(group_runs(todo))
     if not groups:
         logger.info("nothing to run")
         return []
     if any(s.cell.table == "mnist" for s in todo):
         prefetch_mnist()
     commit = git_commit()
+    budget = default_budget_gb() if mem_budget_gb is None else mem_budget_gb
+    note = f" (default: {DEFAULT_BUDGET_FRACTION:.0%} of {physical_ram_gb():.1f} GB RAM)"
     logger.info(
-        "%d runs in %d groups, jobs=%d, threads per job=%d, env=%s",
+        "%d runs in %d groups, jobs=%d, mnist-jobs=%d, threads per job=%d, "
+        "memory budget %.1f GB%s, env=%s",
         len(todo),
         len(groups),
         jobs,
+        mnist_jobs,
         threads,
+        budget,
+        note if mem_budget_gb is None else "",
         env_fingerprint(threads),
     )
-    errors: list[str] = []
-    start = time.time()
-
-    def finish(i: int, res: GroupResult) -> None:
-        append_records(res.records, results)
-        errors.extend(res.errors)
-        for err in res.errors:
-            logger.warning("run failed: %s", err)
-        elapsed = time.time() - start
-        eta = elapsed / i * (len(groups) - i)
-        logger.info(
-            "group %d/%d done (%d records), elapsed %.0f s, eta %.0f s",
-            i,
-            len(groups),
-            len(res.records),
-            elapsed,
-            eta,
-        )
-
+    queue = [_Group(g, estimate_gb(g), rank) for rank, g in enumerate(groups)]
+    series = _Series(len(queue), max(1, jobs), budget, results)
     if jobs <= 1:
-        torch_threads = torch.get_num_threads()
-        try:
-            for i, g in enumerate(groups, start=1):
-                finish(i, work(g, threads, commit))
-        finally:
-            torch.set_num_threads(torch_threads)
-        return errors
+        _run_sequential(queue, work, threads, commit, series)
+    else:
+        _run_pool(queue, work, jobs, threads, mnist_jobs, commit, series)
+    series.close()
+    return series.errors
 
+
+def _run_sequential(
+    queue: list[_Group], work: Worker, threads: int, commit: str, series: _Series
+) -> None:
+    torch_threads = torch.get_num_threads()
+    try:
+        for g in queue:
+            g.attempts = 1
+            series.start(g, [g])
+            series.finish(g, work(g.specs, threads, commit))
+    finally:
+        torch.set_num_threads(torch_threads)
+
+
+def _next_group(
+    queue: list[_Group], in_flight: list[_Group], jobs: int, mnist_jobs: int, budget: float
+) -> _Group | None:
+    """The first queued group that may start next to the groups in flight, or None.
+
+    A group may start while fewer than `jobs` groups are in flight (for an MNIST group also
+    fewer than `max(1, mnist_jobs)` MNIST groups) and its estimate fits into what they leave
+    of the budget. When nothing is in flight and no group fits, every queued group exceeds
+    the whole budget, and the head of the queue runs alone.
+    """
+    if not queue or len(in_flight) >= jobs:
+        return None
+    free = budget - sum(g.gb for g in in_flight)
+    mnist_full = sum(g.mnist for g in in_flight) >= max(1, mnist_jobs)
+    for g in queue:
+        if g.gb <= free and not (g.mnist and mnist_full):
+            return g
+    return None if in_flight else queue[0]
+
+
+def _run_pool(
+    queue: list[_Group],
+    work: Worker,
+    jobs: int,
+    threads: int,
+    mnist_jobs: int,
+    commit: str,
+    series: _Series,
+) -> None:
+    """Feeds the queue by hand; every group runs in a fresh process of its own executor.
+
+    One single-process executor per group rather than one pool with `max_tasks_per_child=1`:
+    such a pool tops itself up to `jobs` processes, and the idle ones hold torch (~0.4 GB
+    each) outside the memory budget; a worker that dies would also break every group of a
+    shared pool, while here only its own group fails and goes back to the queue.
+    """
     ctx = get_context("spawn")
-    todo_groups = list(groups)
-    done = 0
-    for round_ in range(1, MAX_POOL_ROUNDS + 1):
-        retry: list[list[RunSpec]] = []
-        mnist_groups = [g for g in todo_groups if g[0].cell.table == "mnist"]
-        tab_groups = [g for g in todo_groups if g[0].cell.table != "mnist"]
-        with (
-            ProcessPoolExecutor(max_workers=jobs, mp_context=ctx) as tab_pool,
-            ProcessPoolExecutor(max_workers=max(1, mnist_jobs), mp_context=ctx) as mnist_pool,
-        ):
-            futures: dict[Future[GroupResult], list[RunSpec]] = {
-                tab_pool.submit(work, g, threads, commit): g for g in tab_groups
-            }
-            futures.update({mnist_pool.submit(work, g, threads, commit): g for g in mnist_groups})
-            for fut in as_completed(futures):
-                try:
-                    res = fut.result()
-                except BrokenProcessPool as e:
-                    if round_ < MAX_POOL_ROUNDS:
-                        retry.append(futures[fut])
-                        continue
-                    res = GroupResult(errors=[_group_error(futures[fut], f"worker crashed: {e!r}")])
-                except Exception as e:  # e.g. an unpicklable result
-                    res = GroupResult(errors=[_group_error(futures[fut], repr(e))])
-                done += 1
-                finish(done, res)
-        if not retry:
-            break
-        logger.warning(
-            "a worker process died; retrying %d groups in a fresh pool (round %d/%d)",
-            len(retry),
-            round_ + 1,
-            MAX_POOL_ROUNDS,
-        )
-        todo_groups = retry
-    return errors
+    in_flight: dict[Future[GroupResult], tuple[_Group, ProcessPoolExecutor]] = {}
+
+    def running() -> list[_Group]:
+        return [g for g, _ in in_flight.values()]
+
+    try:
+        while queue or in_flight:
+            while (g := _next_group(queue, running(), jobs, mnist_jobs, series.budget)) is not None:
+                queue.remove(g)
+                g.attempts += 1
+                executor = ProcessPoolExecutor(max_workers=1, mp_context=ctx)
+                in_flight[executor.submit(work, g.specs, threads, commit)] = (g, executor)
+                series.start(g, running())
+            done, _ = wait(in_flight, return_when=FIRST_COMPLETED)
+            retry: list[_Group] = []
+            for fut in done:
+                g, executor = in_flight.pop(fut)
+                executor.shutdown()
+                _collect(fut, g, series, retry)
+            for g in retry:
+                logger.warning(
+                    "%s: the worker process died; back to the queue (attempt %d of %d done)",
+                    g.label,
+                    g.attempts,
+                    MAX_POOL_ROUNDS,
+                )
+                queue.append(g)
+            queue.sort(key=lambda g: g.rank)
+    finally:  # only on an exception (e.g. Ctrl-C) is anything still in flight
+        for _, executor in in_flight.values():
+            executor.shutdown(wait=False, cancel_futures=True)
+
+
+def _collect(fut: Future[GroupResult], group: _Group, series: _Series, retry: list[_Group]) -> None:
+    """Records a finished group, or adds it to `retry` when its worker process died."""
+    try:
+        res = fut.result()
+    except BrokenProcessPool as e:
+        if group.attempts < MAX_POOL_ROUNDS:
+            retry.append(group)
+            return
+        res = GroupResult(errors=[_group_error(group.specs, f"worker crashed: {e!r}")])
+    except Exception as e:  # e.g. an unpicklable result
+        res = GroupResult(errors=[_group_error(group.specs, repr(e))])
+    series.finish(group, res)
+
+
+def _runs_label(group: list[RunSpec]) -> str:
+    return ", ".join(f"{s.cell.cell_id} seed {s.seed} [{s.hp_hash}]" for s in group)
 
 
 def _group_error(group: list[RunSpec], message: str) -> str:
-    cells = ", ".join(f"{s.cell.cell_id} seed {s.seed} [{s.hp_hash}]" for s in group)
-    return f"{cells}: {message}"
+    return f"{_runs_label(group)}: {message}"
 
 
 def default_jobs(threads: int) -> int:
