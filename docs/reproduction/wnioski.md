@@ -83,4 +83,4 @@ Te wyniki można przedstawiać jako odtworzone.
 - Raport: [bif-paper-results.md](bif-paper-results.md) (`uv run bif-reproduce --report`, górna granica: `--oracle`).
 - Błędy kodu papera: [REFACTOR_PROBLEMS.md](../../REFACTOR_PROBLEMS.md), sekcja „Znalezione podczas reprodukcji”.
 - Zmiany: `openspec/changes/archive/2026-11-15-*` (fix-inst-pe-kl-and-nan-guard, fix-orange-skin-checkpoint, report-global-oracle-bound).
-- Prezentacja dla promotora (Beamer): [prezentacja/wnioski-reprodukcji.pdf](prezentacja/wnioski-reprodukcji.pdf), źródło [prezentacja/wnioski-reprodukcji.tex](prezentacja/wnioski-reprodukcji.tex) (`tectonic docs/reproduction/prezentacja/wnioski-reprodukcji.tex`).
+- Prezentacja dla promotora (Beamer): [reprodukcja-bif.pdf](../../presentations/2026-11-23-reprodukcja-bif/reprodukcja-bif.pdf), źródło [reprodukcja-bif.tex](../../presentations/2026-11-23-reprodukcja-bif/reprodukcja-bif.tex) (`tectonic presentations/2026-11-23-reprodukcja-bif/reprodukcja-bif.tex`).

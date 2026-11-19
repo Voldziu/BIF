@@ -1,6 +1,7 @@
-% Reprodukcja BIF - wnioski (prezentacja dla promotora)
-% Kompilacja: tectonic docs/reproduction/prezentacja/wnioski-reprodukcji.tex
-% Liczby: docs/reproduction/bif-paper-results.md (5 seedów, 2 wątki torch, CPU).
+% Czy udało się zreprodukować BIF? (prezentacja dla promotora, 23.11.2026)
+% Kompilacja: tectonic presentations/2026-11-23-reprodukcja-bif/reprodukcja-bif.tex
+% Liczby: docs/reproduction/bif-paper-results.md (5 seedów, 2 wątki torch, CPU),
+% czasy serii: openspec/changes/optimize-reproduce-runtime/design.md (zadanie 5.3).
 \documentclass[aspectratio=169,11pt]{beamer}
 
 \usepackage{fontspec}
@@ -40,7 +41,7 @@
   \fi}
 \makeatother
 \setbeamertemplate{footline}{%
-  \hspace*{0.6cm}{\scriptsize\color{inksoft!70}Reprodukcja BIF · wnioski}\hfill
+  \hspace*{0.6cm}{\scriptsize\color{inksoft!70}Reprodukcja BIF · 23.11.2026}\hfill
   {\scriptsize\color{inksoft!70}\insertframenumber}\hspace*{0.6cm}\vspace*{0.35cm}}
 \setbeamertemplate{itemize item}{\tikz[baseline=-0.6ex]\fill[ok] (0,0) circle (2.2pt);}
 \setbeamersize{text margin left=0.75cm,text margin right=0.75cm}
@@ -78,8 +79,8 @@
 }
 
 \title{Reprodukcja BIF}
-\subtitle{Co się potwierdziło, co nie i dlaczego}
-\date{15.11.2026}
+\subtitle{Czy udało się odtworzyć eksperymenty z papera?}
+\date{23.11.2026}
 
 \begin{document}
 
@@ -93,13 +94,38 @@
     \node[anchor=west,text=white,font=\fontsize{38}{42}\selectfont\bfseries]
       at ($(current page.west)+(1.2,0.55)$) {Reprodukcja BIF};
     \node[anchor=west,text=white!85,font=\Large]
-      at ($(current page.west)+(1.2,-0.45)$) {Co się potwierdziło, co nie i dlaczego};
+      at ($(current page.west)+(1.2,-0.45)$) {Czy udało się odtworzyć eksperymenty z papera?};
     \node[anchor=west,text=white!55,font=\small,text width=11cm]
       at ($(current page.west)+(1.2,-1.55)$)
-      {Odtworzenie rozdz.~5 papera \emph{Bayesian Importance of Features}
-       (arXiv:2010.13872v2)\\[2pt] Spotkanie z promotorem · 15.11.2026};
+      {Rozdz.~5 papera \emph{Bayesian Importance of Features}
+       (arXiv:2010.13872v2)\\[2pt] Spotkanie z promotorem · 23.11.2026};
   \end{tikzpicture}
 \end{frame}}
+
+% =====================================================================
+\begin{frame}{Odpowiedź: częściowo}
+  \framesubtitle{Zachowanie metody się powtarza, dokładne liczby papera nie zawsze}
+  \vspace{0.05cm}
+  \begin{tikzpicture}[x=1cm,y=1cm]
+    \foreach \x/\c/\h/\n/\d in {
+      0/ok/Tak/3 z 7 tez/{global: cechy Syn1--3\\[2pt]local: adult i credit\\[2pt]MNIST 3 vs 8: 5/5},
+      4.9/part/Częściowo/3 z 7 tez/{local vs L2X/INVASE:\\Syn4--5 tak, Syn6 nie\\[2pt]global: adult i credit\\[2pt]niepewność (Rys.~2)},
+      9.8/bad/Nie/1 z 7 tez/{„sampling i point\\estimate są podobne”:\\różnice do 21~pp}} {
+      \node[fill=mist,rounded corners=6pt,minimum width=4.6cm,minimum height=3.9cm,
+        anchor=north west] at (\x,0) {};
+      \fill[\c] (\x+0.5,-0.5) circle (0.2);
+      \node[anchor=west,font=\Large\bfseries,text=ink] at (\x+0.85,-0.5) {\h};
+      \node[anchor=north west,font=\fontsize{20}{22}\selectfont\bfseries,text=\c]
+        at (\x+0.3,-0.95) {\n};
+      \node[anchor=north west,font=\small,text=inksoft,text width=4.1cm,align=left,
+        execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}]
+        at (\x+0.3,-1.85) {\d};
+    }
+  \end{tikzpicture}
+  \par\vspace{0.2cm}
+  {\small Liczbowo \textbf{22/38} komórek zgodnych (\textbf{28/38} po strojeniu na zbiorze
+   testowym). Opublikowany kod nie jest tym, który dał liczby papera.}
+\end{frame}
 
 % =====================================================================
 \begin{frame}{Co i jak odtwarzaliśmy}
@@ -339,7 +365,9 @@
   \end{tikzpicture}
   \vspace{0.1cm}
 
-  {\scriptsize\color{inksoft}1 i 2 naprawione (commity \texttt{22ba62c}, \texttt{aca951a}); 3 opisane w raporcie (\texttt{ef2f2be}). Szczegóły: \texttt{REFACTOR\_PROBLEMS.md}.}
+  {\scriptsize\color{inksoft}1 i 2 naprawione (commity \texttt{22ba62c}, \texttt{aca951a}); 3 opisane w raporcie (\texttt{ef2f2be}).
+   Nowe: global zapisuje ranking z początku ostatniej epoki, nie z jej końca (dla xor ta sama kolejność cech).
+   Szczegóły: \texttt{REFACTOR\_PROBLEMS.md}.}
 \end{frame}
 
 % =====================================================================
@@ -378,6 +406,34 @@
 \end{frame}
 
 % =====================================================================
+\begin{frame}{Od ostatniego spotkania: cała seria w 13 minut}
+  \framesubtitle{Pełna macierz bazowa (110 przebiegów), M5 Pro 24 GB, domyślne ustawienia}
+  \begin{columns}[c]
+    \begin{column}{0.6\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[bif, xbar, width=6.0cm, height=5.0cm,
+            bar width=12pt, xmin=0, xmax=95, ymin=0.4, ymax=4.6,
+            ytick={1,2,3,4},
+            yticklabels={{+ test bez $g$},{+ test bez grafu},{budżet + zamrożenie},{przed zmianą}},
+            y tick label style={font=\small,text=ink},
+            xlabel={czas serii [min]}, xmajorgrids, ymajorgrids=false,
+            nodes near coords, point meta=explicit symbolic,
+            nodes near coords style={font=\scriptsize\bfseries,text=ink,anchor=west}]
+          \addplot[fill=inksoft!35,draw=none,bar shift=0pt] coordinates {(75,4) [75]};
+          \addplot[fill=deep,draw=none,bar shift=0pt] coordinates {(28.8,3) [28,8] (28.6,2) [28,6]};
+          \addplot[fill=ok,draw=none,bar shift=0pt] coordinates {(13.3,1) [13,3]};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \statcard{4.8cm}{ok}{5,6×}{szybciej, bez zapychania pamięci}\par\vspace{0.15cm}
+      \statcard{4.8cm}{ink}{190/190}{wartości bit w bit jak poprzednio}\par\vspace{0.15cm}
+      \statcard{4.8cm}{deep}{13 → 3,3 GB}{szczyt pamięci adult local-params}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
 {\setbeamercolor{background canvas}{bg=ink}
 \setbeamercolor{frametitle}{fg=white}
 \setbeamercolor{normal text}{fg=white}
@@ -402,7 +458,8 @@
           \textcolor{ok}{\textbullet}\ seed zmieniający też dane\\[3pt]
           \textcolor{ok}{\textbullet}\ L2X, INVASE, SHAP, LIME na tych samych danych\\[3pt]
           \textcolor{ok}{\textbullet}\ Rys.~2 przy dłuższym uczeniu global\\[3pt]
-          \textcolor{ok}{\textbullet}\ leak jako metryka przy porównaniu metod};
+          \textcolor{ok}{\textbullet}\ leak jako metryka przy porównaniu metod\\[6pt]
+          {\scriptsize\color{white!60}seria trwa 13 min: każdy krok to minuty}};
       \end{tikzpicture}
     \end{column}
   \end{columns}
