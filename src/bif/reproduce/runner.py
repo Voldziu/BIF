@@ -24,6 +24,7 @@ from bif.mnist.switch_mnist_featimp import do_featimp_exp
 from bif.mnist.switch_mnist_featimp import make_parser as make_mnist_parser
 from bif.paths import DATA_DIR, OUTPUTS_DIR, ROOT
 from bif.reproduce.cells import SYN_GLOBAL, Cell
+from bif.reproduce.leak import label_leak, true_features
 from bif.reproduce.memory import (
     DEFAULT_BUDGET_FRACTION,
     default_budget_gb,
@@ -33,7 +34,13 @@ from bif.reproduce.memory import (
     physical_ram_gb,
 )
 from bif.reproduce.store import RESULTS_FILE, append_records, done_keys, hp_hash
-from bif.run import NonFiniteSwitchesError, build_args, run_multi_k
+from bif.run import (
+    NonFiniteSwitchesError,
+    build_args,
+    compute_switches,
+    evaluate,
+    run_multi_k,
+)
 from bif.utils.env import env_fingerprint
 from bif.utils.logger import ROOT_LOGGER_NAME, get_logger
 from bif.utils.seed import set_seed
@@ -42,6 +49,9 @@ logger = get_logger(__name__)
 
 FAILURE_NONFINITE = "nonfinite_switches"
 SWITCH_KEYS = {"switch_nn", "point_estimate", "kl_term"}
+# hyperparameters missing from the name of the switch checkpoint (`featimp.train_switches`):
+# runs that differ only in them write the same file, so they share a group
+SHARED_CHECKPOINT_KEYS = SWITCH_KEYS | {"split"}
 # attempts of a group whose worker process dies
 MAX_POOL_ROUNDS = 3
 
@@ -151,8 +161,29 @@ def _record(
     }
 
 
+def run_with_leak(args: Any, ks: list[int]) -> tuple[dict[int, float], dict[str, float]] | None:
+    """`run_multi_k` plus the label leak of the switches (`bif.reproduce.leak`); None untested.
+
+    The same calls as `run_multi_k`. The leak is computed after the metrics and draws no random
+    numbers, so the metric values are the same as there.
+    """
+    sw = compute_switches(args)
+    if sw is None:
+        return None
+    values = {k: evaluate(args, sw, k) for k in ks}
+    n, d = sw.S.shape
+    leak, leak_truth = label_leak(
+        sw.S, sw.ytst, true_features(args.dataset, (n, d), sw.datatypes_tst)
+    )
+    return values, {"leak": leak, "leak_truth": leak_truth}
+
+
 def run_spec(spec: RunSpec, threads: int, commit: str) -> list[dict[str, Any]]:
-    """One run of a cell for one seed; every k is evaluated on the same trained switches."""
+    """One run of a cell for one seed; every k is evaluated on the same trained switches.
+
+    Records of local Table 1 cells (inst-samp and inst-pe, also with the validation split) carry
+    the label leak of the switches, `leak` and `leak_truth`; a failed run has neither.
+    """
     cell = spec.cell
     if cell.table == "mnist":
         ar = make_mnist_parser().parse_args([])
@@ -168,12 +199,20 @@ def run_spec(spec: RunSpec, threads: int, commit: str) -> list[dict[str, Any]]:
     args = build_args({**spec.hparams, "dataset": cell.dataset, "seed": spec.seed})
     ks = cell.ks or [args.ktop_real]
     try:
-        values = run_multi_k(args, ks)
+        if cell.table == "table1" and args.switch_nn:
+            result = run_with_leak(args, ks)
+        else:
+            values = run_multi_k(args, ks)
+            result = None if values is None else (values, {})
     except NonFiniteSwitchesError as e:
         return _failed_records(spec, threads, commit, str(e))
-    if values is None:
+    if result is None:
         raise RuntimeError(f"{cell.cell_id}: switches were not tested")
-    records = [_record(spec, k if cell.ks else None, v, threads, commit) for k, v in values.items()]
+    values, leak = result
+    records = [
+        {**_record(spec, k if cell.ks else None, v, threads, commit), **leak}
+        for k, v in values.items()
+    ]
     if cell.table == "table1" and cell.dataset in SYN_GLOBAL and not args.switch_nn:
         summary = dirichlet_summary(args)
         for r in records:
@@ -225,12 +264,12 @@ def run_group(specs: list[RunSpec], threads: int, commit: str) -> GroupResult:
 def group_runs(specs: list[RunSpec]) -> list[list[RunSpec]]:
     """Runs of one dataset and seed with the same non-switch hyperparameters share a group.
 
-    Local variants differing only in point_estimate/kl_term write the same checkpoint file,
-    so they must run sequentially in one process.
+    Local variants differing only in point_estimate/kl_term (or in the validation split) write
+    the same checkpoint file, so they must run sequentially in one process.
     """
     groups: dict[str, list[RunSpec]] = defaultdict(list)
     for s in specs:
-        rest = {k: v for k, v in s.hparams.items() if k not in SWITCH_KEYS}
+        rest = {k: v for k, v in s.hparams.items() if k not in SHARED_CHECKPOINT_KEYS}
         key = json.dumps([s.cell.dataset, s.seed, rest], sort_keys=True)
         groups[key].append(s)
     return list(groups.values())

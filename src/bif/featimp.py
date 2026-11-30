@@ -584,6 +584,24 @@ def test_pruned(
     return accuracy
 
 
+# k of `test_pruned_syn` for each synthetic dataset. The true features of the xor, orange_skin,
+# nonlinear_additive and subtract datasets are the first k features of every instance; syn4-6
+# have a ground truth per instance (their datatypes), and their k is not used by the MCC.
+MCC_K = {
+    "xor": 2,
+    "subtract": 2,
+    "xor_mean5": 2,
+    "orange_skin": 4,
+    "orange_skin_mean5": 4,
+    "nonlinear_additive": 4,
+    "alternating": 5,
+    "syn4": 7,
+    "syn4_mean5": 7,
+    "syn5": 9,
+    "syn6": 9,
+}
+
+
 def test_pruned_syn(
     S: torch.Tensor,
     args: argparse.Namespace,
@@ -593,20 +611,7 @@ def test_pruned_syn(
     datatypes_test_samp_arg: np.ndarray | None,
     synthetic: list[str],
 ) -> float:
-    k_dic = {
-        "xor": 2,
-        "subtract": 2,
-        "xor_mean5": 2,
-        "orange_skin": 4,
-        "orange_skin_mean5": 4,
-        "nonlinear_additive": 4,
-        "alternating": 5,
-        "syn4": 7,
-        "syn4_mean5": 7,
-        "syn5": 9,
-        "syn6": 9,
-    }
-    k = k_dic[args.dataset]
+    k = MCC_K[args.dataset]
 
     if args.switch_nn:
         # if not args.point_estimate:

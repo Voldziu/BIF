@@ -9,6 +9,31 @@ from bif.utils.logger import get_logger
 logger = get_logger(__name__)
 
 
+def dirichlet_switches(phi: torch.Tensor, num_samps: int) -> torch.Tensor:
+    """`num_samps` Dirichlet(phi) samples per instance, [batch x feat x num_samps], from Gamma draws.
+
+    The Gamma does not validate its arguments, as in the authors' torch 1.4 (validation is the
+    default since torch 1.8): without KL phi can reach 0, which a validating Gamma rejects.
+    torch clamps every Gamma draw to the smallest normal float (`torch.finfo(dtype).tiny`), also
+    for a concentration of 0 or NaN, and the draw's gradient at concentration 0 is +inf. With the
+    clamped draws an instance whose phi are all 0 or NaN would get a uniform S = 1/d, which
+    looks like a valid result. So when some phi is not positive, its draws are set to phi
+    itself: Gamma(0) is the point mass at 0 and NaN stays NaN. A feature with phi = 0 gets
+    S = 0, an instance whose phi are all 0 (or NaN) gets S = 0/0 = NaN, and
+    `bif.run.check_finite_switches` reports it. While every phi is positive the draws are used
+    as they come, so S is bit-identical to before.
+    """
+    concentration_param = phi[:, :, None].expand(-1, -1, num_samps)
+    beta_param = torch.ones_like(concentration_param)
+    Gamma_obj = Gamma(concentration_param, beta_param, validate_args=False)
+    gamma_samps = Gamma_obj.rsample()  # bs x feat_dim x samples_num
+    positive = phi > 0  # False for 0 and NaN
+    if not bool(positive.all()):
+        gamma_samps = torch.where(positive[:, :, None], gamma_samps, phi.detach()[:, :, None])
+    norm_sum = torch.sum(gamma_samps, 1, keepdim=True)
+    return gamma_samps / norm_sum  # normalize in feature dimension
+
+
 class Modelnn(nn.Module):
     def __init__(
         self,
@@ -70,7 +95,10 @@ class Modelnn(nn.Module):
             concentration_param = phi.view(-1, 1).repeat(1, num_samps)  # [feat x sampnum]
             beta_param = torch.ones(concentration_param.size())  # [feat x sampnum]
             # Gamma has two parameters, concentration and beta, all of them are copied to 200,150 matrix
-            Gamma_obj = Gamma(concentration_param, beta_param)  # [feat x sampnum]
+            # no argument validation, as in the authors' torch 1.4 (see `dirichlet_switches`)
+            Gamma_obj = Gamma(
+                concentration_param, beta_param, validate_args=False
+            )  # [feat x sampnum]
             gamma_samps = Gamma_obj.rsample()  # 200, 150, input_dim x samples_num
 
             if any(torch.sum(gamma_samps, 0) == 0):
@@ -221,7 +249,9 @@ class Model_switchlearning(nn.Module):
                     )  # [feat x sampnum]
                     beta_param = torch.ones(concentration_param.size())  # [feat x sampnum]
                     # Gamma has two parameters, concentration and beta, all of them are copied to 200,150 matrix
-                    Gamma_obj = Gamma(concentration_param, beta_param)  # [feat x sampnum]
+                    Gamma_obj = Gamma(
+                        concentration_param, beta_param, validate_args=False
+                    )  # [feat x sampnum]
                     gamma_samps = Gamma_obj.rsample()  # feat x samples_num
 
                     if any(torch.sum(gamma_samps, 0) == 0):
@@ -231,13 +261,7 @@ class Model_switchlearning(nn.Module):
 
                     S[i, :, :] = Sstack
             else:
-                concentration_param = phi[:, :, None].expand(-1, -1, num_samps)
-                beta_param = torch.ones_like(concentration_param)
-                Gamma_obj = Gamma(concentration_param, beta_param)
-                gamma_samps = Gamma_obj.rsample()  # bs x feat_dim x samples_num
-                norm_sum = torch.sum(gamma_samps, 1, keepdim=True)
-                assert not (norm_sum == 0).any()
-                S = gamma_samps / norm_sum  # normalize in feature dimension
+                S = dirichlet_switches(phi, num_samps)
 
         return phi, S, pre_phi
 

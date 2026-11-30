@@ -130,6 +130,7 @@ caffeinate -i uv run bif-reproduce --cells all     # all cells (macOS: keep the 
 caffeinate -i uv run bif-reproduce --cells all --mem-budget 12   # the same with at most 12 GB of estimated RAM
 uv run bif-reproduce --cells table1 --seeds 5      # a subset: table1, table2, mnist, a dataset or cell id
 caffeinate -i uv run bif-reproduce --tune          # grid-tune the cells with status ROZNICA or NIEUDANE
+uv run bif-reproduce --tune-val --cells t1/xor     # tune xor inst-samp and inst-pe on a validation split
 uv run bif-reproduce --report                      # only (re)write the report
 uv run bif-reproduce --oracle --report             # upper bound of the global accuracy (Table 2), then the report
 ```
@@ -166,6 +167,24 @@ uv run bif-reproduce --oracle --report             # upper bound of the global a
   (`kl_term=0`, Appendix B.1). `--tune` searches lr x alpha x epochs
   (18 configurations) on seed 0 for cells that disagree with the paper and reruns the best one on
   all seeds; it selects on the test set, so tuned results are optimistic and marked as such.
+- `--tune-val` tunes the 12 local cells of Table 1 (inst-samp and inst-pe of Syn1-6; other
+  selected cells are left out) without looking at the test set.
+  - Each variant searches its own grid, taken from the authors' runs of 2020, and both run
+    without KL (`kl_term=0`; alpha stays at its `params.yml` value and has no effect without KL):
+    inst-samp lr {0.1, 0.01} x epochs {5, 10, 20, 50} x num_Dir_samples {20, 50, 100} at batch 110
+    (24 configurations), inst-pe lr {0.01, 0.05, 0.1} x epochs {3, 5, 10, 20, 50} x
+    batch {10, 50, 110, 200} (60 configurations).
+  - Every configuration is trained on the first 80% of the training part and scored on the
+    remaining 20% (a validation split carved from the training part), with seeds 0 and 1. These
+    records have `hp_source` `val-grid` and do not appear in the tables.
+  - The configuration with the best mean MCC over the two seeds wins; one that failed (NaN/inf
+    switches) on either seed loses, and ties go to the earlier configuration. The winner is
+    trained on the whole training part and evaluated on the test set for every seed (`--seeds`),
+    stored as `hp_source` `val`, and shown in Table 1 as "na walidacji" next to the base and
+    `--tune` rows, with its configuration and its own status. A cell whose grid is incomplete or
+    failed entirely gets no `val` result, with a warning.
+  - As with `--tune`, the base series runs first; `--force` recomputes both stages. All 12 cells
+    (about 1000 validation runs and 60 final ones) take roughly an hour on an M5 Pro.
 - Status per cell: tolerance = max(2 * paper sigma, 0.02 MCC / 0.01 accuracy); ZGODNE (within),
   LEPSZE (above), ROZNICA (below), BRAK (incomplete series), NIEUDANE (a seed produced NaN/inf
   importance switches; such a run is stored without a value, not retried without `--force`, and

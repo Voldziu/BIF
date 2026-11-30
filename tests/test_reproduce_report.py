@@ -3,7 +3,7 @@ from typing import Any
 from bif.checkpoints import G_CHECKPOINTS
 from bif.reproduce.cells import base_hparams, build_matrix
 from bif.reproduce.report import render
-from bif.reproduce.results import grid_hparams
+from bif.reproduce.results import grid_hparams, val_grid_hparams, without_split
 from bif.reproduce.store import hp_hash
 
 MATRIX = {c.cell_id: c for c in build_matrix()}
@@ -71,9 +71,10 @@ def test_report_rows_and_statuses() -> None:
     assert "**ZGODNE**" in xor
 
     syn4 = [line for line in lines if line.startswith("| Syn4 (syn4) | inst, samp |")]
-    assert len(syn4) == 2
+    assert len(syn4) == 3
     assert "bazowe" in syn4[0] and "**ROZNICA**" in syn4[0]
     assert "po strojeniu (lr=0.001, alpha=0.01, epochs=5)" in syn4[1] and "**ZGODNE**" in syn4[1]
+    assert "na walidacji (nie uruchomiono)" in syn4[2] and "**BRAK**" in syn4[2]
 
     credit_k1 = next(
         line for line in lines if line.startswith("| Credit | local, params.yml (samp + KL) | 1 |")
@@ -100,6 +101,117 @@ def test_report_row_with_failed_seeds() -> None:
     assert "3/5, 2 NaN" in row
     assert "**NIEUDANE**" in row
     assert "**NIEUDANE**: choć jeden seed" in text
+
+
+def val_records(cell_id: str, win: int, final: list[float], **extra: Any) -> list[dict[str, Any]]:
+    """A complete validation grid (configuration `win` best) and the winner's test-set runs."""
+    grid = val_grid_hparams(MATRIX[cell_id])
+    recs = [
+        rec(cell_id, s, 0.9 if i == win else 0.5, hparams=hp, hp_source="val-grid")
+        for i, hp in enumerate(grid)
+        for s in (0, 1)
+    ]
+    winner = without_split(grid[win])
+    recs += [
+        rec(cell_id, s, v, hparams=winner, hp_source="val", **extra) for s, v in enumerate(final)
+    ]
+    return recs
+
+
+def test_report_val_row_and_leak() -> None:
+    cell_id = "t1/syn4/inst-pe"
+    recs = [
+        rec(cell_id, s, v, leak=leak, leak_truth=0.5)
+        for s, v, leak in ((0, 0.64, 1.0), (1, 0.66, 2.0))
+    ]
+    recs += val_records(cell_id, 7, [0.83, 0.85], leak=0.25, leak_truth=0.5)
+    lines = render(list(MATRIX.values()), recs, SEEDS, threads=2).splitlines()
+
+    base, val = [line for line in lines if line.startswith("| Syn4 (syn4) | inst, pe |")]
+    assert base == (
+        "| Syn4 (syn4) | inst, pe | bazowe | 0.650 ± 0.014 | 2/2 | 0.840 ± 0.015 | 0.030 "
+        "| **ROZNICA** | 1.50 / 0.50 |"
+    )
+    assert val == (
+        "| Syn4 (syn4) | inst, pe | na walidacji (lr=0.01, epochs=5, batch=200) | 0.840 ± 0.014 "
+        "| 2/2 | 0.840 ± 0.015 | 0.030 | **ZGODNE** | 0.25 / 0.50 |"
+    )
+    assert "- Tab. 1 lokalne, bazowe hiperparametry: 0 / 12" in lines
+    assert "- Tab. 1 lokalne, strojenie na walidacji: 1 / 12" in lines
+    # the selection runs on the validation split get no rows of their own
+    assert sum("| na walidacji (" in line for line in lines) == 12
+
+
+def test_report_without_val_runs_or_leak_fields() -> None:
+    lines = render(list(MATRIX.values()), records(), SEEDS, threads=2).splitlines()
+
+    val_rows = [line for line in lines if "| na walidacji" in line]
+    assert len(val_rows) == 12  # inst-samp and inst-pe of Syn1-6
+    for line in val_rows:
+        assert "| na walidacji (nie uruchomiono) | \u2013 | 0/2 |" in line
+        assert line.endswith("| **BRAK** | \u2013 |")
+    xor = next(line for line in lines if line.startswith("| Syn1 (xor) | inst, samp | bazowe |"))
+    assert xor.endswith("| **ZGODNE** | \u2013 |")  # records written before the leak fields
+    syn2 = next(line for line in lines if line.startswith("| Syn2 (orange_skin) | global"))
+    assert syn2.endswith("| **BRAK** |  |")  # global cells have no leak
+    assert "- Tab. 1 lokalne, strojenie na walidacji: 0 / 12" in lines
+    assert (
+        "| Dataset | Wariant | k | Hiperparametry | Nasze (średnia ± std) | n | Paper (± \u03c3) "
+        "| Tolerancja | Status |"
+    ) in lines  # Tables 2 and 4 have no leak column
+
+
+def test_leak_of_successful_seeds_with_the_fields() -> None:
+    cell_id = "t1/syn6/inst-samp"
+    first = rec(cell_id, 0, 0.8, leak=1.0, leak_truth=0.25)
+    for second, end in (
+        (rec(cell_id, 1, 0.9), "| 1.00 / 0.25 (1/2) |"),  # a record without the fields
+        (rec(cell_id, 1, None, failure="nonfinite_switches"), "| **NIEUDANE** | 1.00 / 0.25 |"),
+    ):
+        text = render(list(MATRIX.values()), [first, second], SEEDS, threads=2)
+        row = next(
+            line for line in text.splitlines() if line.startswith("| Syn6 (syn6) | inst, samp |")
+        )
+        assert row.endswith(end)
+
+
+def test_val_runs_leave_other_rows_unchanged() -> None:
+    cells = list(MATRIX.values())
+    before = render(cells, records(), SEEDS, 2).splitlines()
+    with_val = records() + val_records("t1/syn4/inst-samp", 0, [0.81, 0.83])
+    after = render(cells, with_val, SEEDS, 2).splitlines()
+    assert [a for b, a in zip(before, after, strict=True) if a != b] == [
+        "| Syn4 (syn4) | inst, samp | na walidacji (lr=0.1, epochs=5, batch=110, "
+        "num_Dir_samples=20) | 0.820 ± 0.014 | 2/2 | 0.819 ± 0.019 | 0.038 | **ZGODNE** | \u2013 |",
+        "- Tab. 1 lokalne, strojenie na walidacji: 1 / 12",
+    ]
+
+
+def test_val_winner_equal_to_base_shows_the_base_runs() -> None:
+    cell_id = "t1/xor/inst-pe"
+    # configuration 7 of the inst-pe grid is the params.yml entry of xor
+    assert without_split(val_grid_hparams(MATRIX[cell_id])[7]) == base_hparams(MATRIX[cell_id])
+    recs = [rec(cell_id, 0, 0.98), rec(cell_id, 1, 1.0), *val_records(cell_id, 7, [])]
+    text = render(list(MATRIX.values()), recs, SEEDS, threads=2)
+    rows = [line for line in text.splitlines() if line.startswith("| Syn1 (xor) | inst, pe |")]
+    assert rows[1].startswith(
+        "| Syn1 (xor) | inst, pe | na walidacji (lr=0.01, epochs=5, batch=200) | 0.990 ± 0.014 "
+        "| 2/2 |"
+    )
+
+
+def test_val_row_without_winner() -> None:
+    grid = val_records("t1/syn5/inst-samp", 0, [])
+    failed = [{**r, "value": None, "failure": "nonfinite_switches"} for r in grid]
+    for recs, why in ((grid[:-1], "siatka niepełna"), (failed, "cała siatka nieudana")):
+        text = render(list(MATRIX.values()), recs, SEEDS, threads=2)
+        row = next(
+            line
+            for line in text.splitlines()
+            if line.startswith("| Syn5 (syn5) | inst, samp | na walidacji")
+        )
+        assert row.startswith(f"| Syn5 (syn5) | inst, samp | na walidacji ({why}) | \u2013 | 0/2 |")
+        assert row.endswith("| **BRAK** | \u2013 |")
 
 
 def test_fig2_uses_newest_record_per_seed() -> None:

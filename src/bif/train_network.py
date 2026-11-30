@@ -169,6 +169,13 @@ def get_data(
     np.ndarray | None,
     np.ndarray | None,
 ]:
+    """Train and test split of `args.dataset` (with the true features of "syn" datasets).
+
+    With `args.split == "val"` (a hyperparameter of `bif-reproduce`, absent from the CLI) the
+    test set is not used: after the usual split the first 80% of the training part are the
+    training set and its last 20% the test set (6400 / 1600 rows for synthetic data), together
+    with their `datatypes`. Without `split` the split is the one of the paper's code.
+    """
     #######################
     # GET DATA
 
@@ -177,6 +184,11 @@ def get_data(
         np.save(path, dataset)  # type: ignore[arg-type]  # np.save pickles the arbitrary dict as an object array
 
     real_datasets = ["adult_short", "intrusion", "credit"]
+    split = getattr(args, "split", None)
+    if split not in (None, "val"):
+        raise ValueError(f"unknown split {split!r}; the only one is 'val'")
+    if split == "val" and args.dataset in real_datasets:
+        raise ValueError(f"the validation split is defined for synthetic data, not {args.dataset}")
     # for synthetic we just return the total data (train and test) and divide later
     # for real ones we have fixed train and test, so we distinguish Xtst (real) and X_test (synth), etc.
     if args.load_dataset and (
@@ -246,6 +258,14 @@ def get_data(
         X = X_train
         ytst = y_test
         y = y_train
+
+    if split == "val":  # hold out the end of the training part; the test set stays unused
+        n_fit = int(training_data_por * len(X))
+        X, Xtst = X[:n_fit], X[n_fit:]
+        y, ytst = y[:n_fit], y[n_fit:]
+        if datatypes_tr is not None:
+            datatypes_tr, datatypes_tst = datatypes_tr[:n_fit], datatypes_tr[n_fit:]
+            datatypes_tst_num_relevantfeatures = np.sum(datatypes_tst, axis=1)
 
     return (
         X,

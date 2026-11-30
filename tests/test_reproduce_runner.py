@@ -6,16 +6,18 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import torch
 from reference import check_reference
 
 from bif.checkpoints import G_CHECKPOINTS
+from bif.models.switch_MLP import Model_switchlearning
 from bif.reproduce import cli, runner
 from bif.reproduce.cells import Cell, base_hparams, build_matrix, select_cells
 from bif.reproduce.criterion import load_reference
 from bif.reproduce.results import grid_hparams, grid_winner, needs_tuning, pick_winner
 from bif.reproduce.runner import GroupResult, RunSpec, execute
 from bif.reproduce.store import append_records, hp_hash, read_records, run_key
-from bif.run import NonFiniteSwitchesError
+from bif.run import NonFiniteSwitchesError, build_args, run_multi_k
 
 MATRIX = {c.cell_id: c for c in build_matrix()}
 # a short training keeps the runner tests fast; equality checks do not need converged switches
@@ -125,6 +127,66 @@ def test_dirichlet_summary_for_global(tmp_path: Path) -> None:
     d = record["dirichlet"]
     assert sum(d["mean"]) == pytest.approx(1.0)
     assert d["sum_std"] > 0
+    assert "leak" not in record  # the leak is for instance-wise switches only
+
+
+def test_local_table1_records_carry_the_label_leak(tmp_path: Path) -> None:
+    # seed 12 is used by no other test, so concurrent test runs do not share switch checkpoints
+    samp = fast_spec("t1/xor/inst-samp", 12)
+    pe = fast_spec("t1/syn4/inst-pe", 12)
+    val = RunSpec(pe.cell, {**pe.hparams, "split": "val"}, 12)
+    assert runner.group_runs([pe, val]) == [[pe, val]]  # both write the same switch checkpoint
+    results = tmp_path / "r.jsonl"
+    assert execute([samp, val], 1, 2, 1, results) == []
+    recs = {r["cell_id"]: r for r in read_records(results)}
+    xor, syn4 = recs[samp.cell.cell_id], recs[val.cell.cell_id]
+    assert xor["leak_truth"] == 0.0  # Syn1: the same true features for every instance
+    assert 0.0 <= xor["leak"] <= 4.0  # at most 2k, k = 2
+    assert syn4["hparams"]["split"] == "val" and syn4["value"] is not None
+    assert syn4["leak"] >= 0.0
+    assert syn4["leak_truth"] > 0.0  # Syn4: the true features and the class balance follow x11
+    assert run_key(xor) == (samp.cell.cell_id, samp.hp_hash, 12, 2)
+
+    # the leak changes no metric: the same run through run_multi_k gives the same value
+    args = build_args({**samp.hparams, "dataset": "xor", "seed": 12})
+    torch_threads = torch.get_num_threads()
+    torch.set_num_threads(2)
+    try:
+        assert run_multi_k(args, [args.ktop_real]) == {args.ktop_real: xor["value"]}
+    finally:
+        torch.set_num_threads(torch_threads)
+
+
+def test_sampling_without_kl_with_zero_phi_is_recorded_as_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """phi of a feature is exactly 0 (no KL keeps it positive): no Gamma error or assert.
+
+    The gradient of the Gamma draw at phi = 0 is infinite, so the importance network turns NaN
+    after the first step and the switches on the test set are NaN: a failed run. The point
+    estimate of the same group (S = 0 for that feature) runs on after it.
+    """
+    init = Model_switchlearning.__init__
+
+    def init_with_zero_phi(self: Model_switchlearning, *args: Any, **kwargs: Any) -> None:
+        init(self, *args, **kwargs)
+        with torch.no_grad():  # softplus(-1e4) underflows: phi of feature 0 is exactly 0
+            self.phi_fc3.weight[0].zero_()
+            self.phi_fc3.bias[0] = -1e4
+
+    monkeypatch.setattr(Model_switchlearning, "__init__", init_with_zero_phi)
+    # seed 11 is used by no other test, so concurrent test runs do not share switch checkpoints
+    pe = fast_spec("t1/xor/inst-pe", 11)  # kl_term 0
+    samp = RunSpec(MATRIX["t1/xor/inst-samp"], {**pe.hparams, "point_estimate": 0}, 11)
+    assert runner.group_runs([samp, pe]) == [[samp, pe]]  # pe runs after the failed run
+    results = tmp_path / "r.jsonl"
+    assert execute([samp, pe], 1, 2, 1, results) == []  # a failed run is a result, not an error
+    recs = {r["cell_id"]: r for r in read_records(results)}
+    failed, ok = recs[samp.cell.cell_id], recs[pe.cell.cell_id]
+    assert failed["value"] is None and failed["failure"] == "nonfinite_switches"
+    assert "22000 non-finite values" in failed["failure_detail"]  # all of S (2000 x 11) is NaN
+    assert "leak" not in failed
+    assert ok["value"] is not None and "failure" not in ok and "leak" in ok
 
 
 def test_parallel_equals_sequential_and_isolates_errors(tmp_path: Path) -> None:
