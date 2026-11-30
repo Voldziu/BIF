@@ -110,7 +110,7 @@
     \foreach \x/\c/\h/\n/\d in {
       0/ok/Tak/3 z 7 tez/{global: cechy Syn1--3\\[2pt]local: adult i credit\\[2pt]MNIST 3 vs 8: 5/5},
       4.9/part/Częściowo/3 z 7 tez/{local vs L2X/INVASE:\\Syn4--5 tak, Syn6 nie\\[2pt]global: adult i credit\\[2pt]niepewność (Rys.~2)},
-      9.8/bad/Nie/1 z 7 tez/{„sampling i point\\estimate są podobne”:\\różnice do 21~pp}} {
+      9.8/bad/Otwarte/1 z 7 tez/{„sampling i point\\estimate są podobne”:\\różnice to głównie\\konfiguracja}} {
       \node[fill=mist,rounded corners=6pt,minimum width=4.6cm,minimum height=3.9cm,
         anchor=north west] at (\x,0) {};
       \fill[\c] (\x+0.5,-0.5) circle (0.2);
@@ -202,7 +202,7 @@
   \begin{tabular}{@{}c@{\hspace{0.35cm}}p{9.3cm}r@{}}
     \vdot{ok}{A}   & Global znajduje właściwe cechy Syn1--3 & \pill{ok}{potwierdzona}\\
     \vdot{part}{B} & Local wyprzedza L2X/INVASE o 10--20 pp (Syn4--6) & \pill{part}{częściowo}\\
-    \vdot{bad}{C}  & Sampling i point estimate dają podobne wyniki & \pill{bad}{niepotwierdzona}\\
+    \vdot{bad}{C}  & Sampling i point estimate dają podobne wyniki & \pill{bad}{nierozstrzygnięta}\\
     \vdot{part}{D} & Syn3 ma większą niepewność niż Syn2 (Rys.~2) & \pill{part}{słabo}\\
     \vdot{ok}{E}   & Local na adult i credit (Tab.~2) & \pill{ok}{potwierdzona}\\
     \vdot{part}{F} & Global na adult i credit (Tab.~2) & \pill{part}{częściowo}\\
@@ -243,8 +243,8 @@
 \end{frame}
 
 % =====================================================================
-\begin{frame}{Sampling i point estimate nie są „podobne”}
-  \framesubtitle{MCC (nasze, bazowe hiperparametry); kreska = wartość papera}
+\begin{frame}{Sampling vs point estimate: winna konfiguracja}
+  \framesubtitle{MCC; kreska = paper; romb = pe z własną konfiguracją (walidacja)}
   \begin{columns}[c]
     \begin{column}{0.64\textwidth}
       \begin{tikzpicture}
@@ -265,14 +265,16 @@
             {(1,0.616) (2,0.556) (3,0.556) (4,0.645) (5,0.748) (6,0.818)};
           \addplot[only marks,mark=-,mark size=7pt,paper,line width=1.6pt] coordinates
             {(1,1) (2,1) (3,0.936) (4,0.819) (5,0.860) (6,0.852)};
-          \legend{samp,pe,paper (samp)}
+          \addplot[only marks,mark=diamond*,mark size=4.5pt,part] coordinates
+            {(1,0.941) (2,0.948) (3,0.640) (4,0.805) (5,0.774) (6,0.733)};
+          \legend{samp,pe,paper (samp),pe (własna konf.)}
         \end{axis}
       \end{tikzpicture}
     \end{column}
     \begin{column}{0.34\textwidth}
-      \statcard{4.5cm}{ok}{21 pp}{Syn4: samp lepszy od pe}\par\vspace{0.2cm}
-      \statcard{4.5cm}{deep}{18 pp}{Syn6: pe lepszy od samp}\par\vspace{0.2cm}
-      \statcard{4.5cm}{bad}{NaN}{pe z KL z \texttt{params.yml} w kodzie autorów}
+      \statcard{4.5cm}{part}{0.62 → 0.94}{Syn1: pe z własną konfiguracją (paper 1.00)}\par\vspace{0.12cm}
+      \statcard{4.5cm}{deep}{3.6 → 0.2}{wyciek etykiety pe na Syn2 (prawda: 0)}\par\vspace{0.12cm}
+      \statcard{4.5cm}{bad}{NaN}{samp bez KL jak u autorów: 4 z 5 seedów Syn4--6}
     \end{column}
   \end{columns}
 \end{frame}
@@ -444,7 +446,7 @@
         \foreach \y/\c/\t in {
           2.8/ok/{\textbf{Solidne:} global Syn1--3, local adult i credit, MNIST, samp na Syn4--5},
           1.4/part/{\textbf{Liczby papera} zależą od nieopisanych hiperparametrów i innego kodu ewaluacji},
-          0.0/bad/{\textbf{Nie potwierdza się:} „samp jak pe”, mocna teza o niepewności; paper zaniża rozrzut}} {
+          0.0/bad/{\textbf{Nie potwierdza się:} mocna teza o niepewności; paper zaniża rozrzut. „samp jak pe”: otwarte, pe z własną konfiguracją jest blisko papera}} {
           \fill[\c] (0.25,\y) circle (0.2);
           \node[anchor=west,text=white,text width=7.2cm,align=left,font=\small] at (0.75,\y) {\t};
         }

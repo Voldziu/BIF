@@ -2,39 +2,59 @@
 
 Plik generowany przez `uv run bif-reproduce --report` z `outputs/reproduction/results.jsonl`; nie edytować ręcznie.
 
-- Commit(y): `22ba62c-dirty`, `3336d16-dirty`, `e626ea5-dirty`
+- Commit(y): `22ba62c-dirty`, `3336d16-dirty`, `5bde6df-dirty`, `e626ea5-dirty`
 - Środowisko: `Darwin-arm64-Apple M5 Pro-torch2.14.1-threads2`
 - Wątki torch na przebieg: 2; seedy: 0, 1, 2, 3, 4
-- Ostatni przebieg: 2026-11-15T09:11:23+00:00
+- Ostatni przebieg: 2026-11-19T09:02:58+00:00
 
 Status: tolerancja = max(2·σ papera, próg); próg 0.02 dla MCC, 0.01 dla accuracy. **ZGODNE**: |średnia − paper| ≤ tolerancja; **LEPSZE**: powyżej; **ROZNICA**: poniżej; **BRAK**: niepełna seria seedów; **NIEUDANE**: choć jeden seed dał nieskończone przełączniki S (NaN/inf), kolumna n podaje ich liczbę, a średnia i std są tylko z udanych seedów. Warianty spoza `params.yml` używają hiperparametrów bazowych datasetu; „po strojeniu” to najlepsza konfiguracja siatki lr × alpha × epochs wybrana na seedzie 0 **na zbiorze testowym** (wynik optymistyczny).
 
 ## Tabela 1 – dane syntetyczne (MCC; σ z Tab. 3)
 
-| Dataset | Wariant | Hiperparametry | Nasze (średnia ± std) | n | Paper (± σ) | Tolerancja | Status |
-|---|---|---|---|---|---|---|---|
-| Syn1 (xor) | global (pe, bez KL) | bazowe | 1.000 ± 0.000 | 5/5 | 1.000 ± 0.000 | 0.020 | **ZGODNE** |
-| Syn1 (xor) | inst, samp | bazowe | 0.727 ± 0.360 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
-| Syn1 (xor) | inst, samp | po strojeniu (lr=0.001, alpha=0.1, epochs=10) | 0.968 ± 0.006 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
-| Syn1 (xor) | inst, pe | bazowe | 0.616 ± 0.279 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
-| Syn1 (xor) | inst, pe | po strojeniu (lr=0.05, alpha=0.01, epochs=5) | 0.982 ± 0.027 | 5/5 | 1.000 ± 0.000 | 0.020 | **ZGODNE** |
-| Syn2 (orange_skin) | global (pe, bez KL) | bazowe | 1.000 ± 0.000 | 5/5 | 1.000 ± 0.000 | 0.020 | **ZGODNE** |
-| Syn2 (orange_skin) | inst, samp | bazowe | 0.044 ± 0.017 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
-| Syn2 (orange_skin) | inst, samp | po strojeniu (lr=0.05, alpha=0.01, epochs=5) | 0.915 ± 0.156 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
-| Syn2 (orange_skin) | inst, pe | bazowe | 0.556 ± 0.031 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
-| Syn2 (orange_skin) | inst, pe | po strojeniu (lr=0.05, alpha=0.01, epochs=10) | 0.784 ± 0.283 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** |
-| Syn3 (nonlinear_additive) | global (pe, bez KL) | bazowe | 1.000 ± 0.000 | 5/5 | 0.850 ± 0.201 | 0.402 | **ZGODNE** |
-| Syn3 (nonlinear_additive) | inst, samp | bazowe | 0.681 ± 0.145 | 5/5 | 0.936 ± 0.107 | 0.214 | **ROZNICA** |
-| Syn3 (nonlinear_additive) | inst, samp | po strojeniu (lr=0.05, alpha=0.01, epochs=10) | 0.525 ± 0.315 | 5/5 | 0.936 ± 0.107 | 0.214 | **ROZNICA** |
-| Syn3 (nonlinear_additive) | inst, pe | bazowe | 0.556 ± 0.078 | 5/5 | 0.829 ± 0.201 | 0.402 | **ZGODNE** |
-| Syn4 (syn4) | inst, samp | bazowe | 0.856 ± 0.042 | 5/5 | 0.819 ± 0.019 | 0.038 | **ZGODNE** |
-| Syn4 (syn4) | inst, pe | bazowe | 0.645 ± 0.088 | 5/5 | 0.840 ± 0.015 | 0.030 | **ROZNICA** |
-| Syn4 (syn4) | inst, pe | po strojeniu (lr=0.05, alpha=0.01, epochs=10) | 0.645 ± 0.088 | 5/5 | 0.840 ± 0.015 | 0.030 | **ROZNICA** |
-| Syn5 (syn5) | inst, samp | bazowe | 0.844 ± 0.048 | 5/5 | 0.860 ± 0.010 | 0.020 | **ZGODNE** |
-| Syn5 (syn5) | inst, pe | bazowe | 0.748 ± 0.025 | 5/5 | 0.790 ± 0.061 | 0.122 | **ZGODNE** |
-| Syn6 (syn6) | inst, samp | bazowe | 0.639 ± 0.204 | 5/5 | 0.852 ± 0.025 | 0.050 | **ROZNICA** |
-| Syn6 (syn6) | inst, samp | po strojeniu (lr=0.01, alpha=0.1, epochs=10) | 0.680 ± 0.021 | 5/5 | 0.852 ± 0.025 | 0.050 | **ROZNICA** |
-| Syn6 (syn6) | inst, pe | bazowe | 0.818 ± 0.027 | 5/5 | 0.856 ± 0.093 | 0.186 | **ZGODNE** |
+„na walidacji” (inst-samp i inst-pe, `--tune-val`) to najlepsza konfiguracja siatki autorów z 2020 dla wariantu, bez KL, wybrana po średnim MCC z seedów 0 i 1 na zbiorze walidacyjnym wydzielonym z części treningowej i policzona na zbiorze testowym dla wszystkich seedów. Wyciek: średnie `leak` / `leak_truth` udanych seedów wiersza; `leak` to suma po cechach modułów różnicy częstości wyboru cechy między klasami (k cech o największej ważności), `leak_truth` to samo dla prawdziwych cech; „–”: rekordy bez tych pól, w nawiasie liczba seedów z nimi, gdy nie mają ich wszystkie. Wyciek nie wpływa na statusy.
+
+| Dataset | Wariant | Hiperparametry | Nasze (średnia ± std) | n | Paper (± σ) | Tolerancja | Status | Wyciek (leak / leak_truth) |
+|---|---|---|---|---|---|---|---|---|
+| Syn1 (xor) | global (pe, bez KL) | bazowe | 1.000 ± 0.000 | 5/5 | 1.000 ± 0.000 | 0.020 | **ZGODNE** |  |
+| Syn1 (xor) | inst, samp | bazowe | 0.727 ± 0.360 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** | 0.32 / 0.00 |
+| Syn1 (xor) | inst, samp | po strojeniu (lr=0.001, alpha=0.1, epochs=10) | 0.968 ± 0.006 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** | – |
+| Syn1 (xor) | inst, samp | na walidacji (lr=0.01, epochs=5, batch=110, num_Dir_samples=20) | 0.716 ± 0.359 | 4/5, 1 NaN | 1.000 ± 0.000 | 0.020 | **NIEUDANE** | 0.44 / 0.00 |
+| Syn1 (xor) | inst, pe | bazowe | 0.616 ± 0.279 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** | 0.51 / 0.00 |
+| Syn1 (xor) | inst, pe | po strojeniu (lr=0.05, alpha=0.01, epochs=5) | 0.982 ± 0.027 | 5/5 | 1.000 ± 0.000 | 0.020 | **ZGODNE** | – |
+| Syn1 (xor) | inst, pe | na walidacji (lr=0.05, epochs=10, batch=10) | 0.941 ± 0.078 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** | 0.04 / 0.00 |
+| Syn2 (orange_skin) | global (pe, bez KL) | bazowe | 1.000 ± 0.000 | 5/5 | 1.000 ± 0.000 | 0.020 | **ZGODNE** |  |
+| Syn2 (orange_skin) | inst, samp | bazowe | 0.044 ± 0.017 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** | 5.13 / 0.00 |
+| Syn2 (orange_skin) | inst, samp | po strojeniu (lr=0.05, alpha=0.01, epochs=5) | 0.915 ± 0.156 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** | – |
+| Syn2 (orange_skin) | inst, samp | na walidacji (lr=0.01, epochs=10, batch=110, num_Dir_samples=50) | 0.440 ± 0.140 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** | 4.19 / 0.00 |
+| Syn2 (orange_skin) | inst, pe | bazowe | 0.556 ± 0.031 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** | 3.64 / 0.00 |
+| Syn2 (orange_skin) | inst, pe | po strojeniu (lr=0.05, alpha=0.01, epochs=10) | 0.784 ± 0.283 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** | – |
+| Syn2 (orange_skin) | inst, pe | na walidacji (lr=0.05, epochs=3, batch=50) | 0.948 ± 0.116 | 5/5 | 1.000 ± 0.000 | 0.020 | **ROZNICA** | 0.24 / 0.00 |
+| Syn3 (nonlinear_additive) | global (pe, bez KL) | bazowe | 1.000 ± 0.000 | 5/5 | 0.850 ± 0.201 | 0.402 | **ZGODNE** |  |
+| Syn3 (nonlinear_additive) | inst, samp | bazowe | 0.681 ± 0.145 | 5/5 | 0.936 ± 0.107 | 0.214 | **ROZNICA** | 0.98 / 0.00 |
+| Syn3 (nonlinear_additive) | inst, samp | po strojeniu (lr=0.05, alpha=0.01, epochs=10) | 0.525 ± 0.315 | 5/5 | 0.936 ± 0.107 | 0.214 | **ROZNICA** | – |
+| Syn3 (nonlinear_additive) | inst, samp | na walidacji (lr=0.01, epochs=5, batch=110, num_Dir_samples=20) | 0.353 ± 0.080 | 5/5 | 0.936 ± 0.107 | 0.214 | **ROZNICA** | 3.49 / 0.00 |
+| Syn3 (nonlinear_additive) | inst, pe | bazowe | 0.556 ± 0.078 | 5/5 | 0.829 ± 0.201 | 0.402 | **ZGODNE** | 1.31 / 0.00 |
+| Syn3 (nonlinear_additive) | inst, pe | na walidacji (lr=0.05, epochs=5, batch=110) | 0.640 ± 0.195 | 5/5 | 0.829 ± 0.201 | 0.402 | **ZGODNE** | 0.18 / 0.00 |
+| Syn4 (syn4) | inst, samp | bazowe | 0.856 ± 0.042 | 5/5 | 0.819 ± 0.019 | 0.038 | **ZGODNE** | 0.14 / 0.09 |
+| Syn4 (syn4) | inst, samp | na walidacji (lr=0.01, epochs=10, batch=110, num_Dir_samples=100) | 0.496 ± 0.000 | 1/5, 4 NaN | 0.819 ± 0.019 | 0.038 | **NIEUDANE** | 1.13 / 0.09 |
+| Syn4 (syn4) | inst, pe | bazowe | 0.645 ± 0.088 | 5/5 | 0.840 ± 0.015 | 0.030 | **ROZNICA** | 0.61 / 0.09 |
+| Syn4 (syn4) | inst, pe | po strojeniu (lr=0.05, alpha=0.01, epochs=10) | 0.645 ± 0.088 | 5/5 | 0.840 ± 0.015 | 0.030 | **ROZNICA** | – |
+| Syn4 (syn4) | inst, pe | na walidacji (lr=0.1, epochs=10, batch=110) | 0.805 ± 0.060 | 5/5 | 0.840 ± 0.015 | 0.030 | **ROZNICA** | 0.25 / 0.09 |
+| Syn5 (syn5) | inst, samp | bazowe | 0.844 ± 0.048 | 5/5 | 0.860 ± 0.010 | 0.020 | **ZGODNE** | 0.18 / 0.08 |
+| Syn5 (syn5) | inst, samp | na walidacji (lr=0.01, epochs=5, batch=110, num_Dir_samples=100) | 0.790 ± 0.000 | 1/5, 4 NaN | 0.860 ± 0.010 | 0.020 | **NIEUDANE** | 0.20 / 0.08 |
+| Syn5 (syn5) | inst, pe | bazowe | 0.748 ± 0.025 | 5/5 | 0.790 ± 0.061 | 0.122 | **ZGODNE** | 0.20 / 0.08 |
+| Syn5 (syn5) | inst, pe | na walidacji (lr=0.05, epochs=5, batch=50) | 0.774 ± 0.082 | 5/5 | 0.790 ± 0.061 | 0.122 | **ZGODNE** | 0.20 / 0.08 |
+| Syn6 (syn6) | inst, samp | bazowe | 0.639 ± 0.204 | 5/5 | 0.852 ± 0.025 | 0.050 | **ROZNICA** | 0.61 / 0.06 |
+| Syn6 (syn6) | inst, samp | po strojeniu (lr=0.01, alpha=0.1, epochs=10) | 0.680 ± 0.021 | 5/5 | 0.852 ± 0.025 | 0.050 | **ROZNICA** | – |
+| Syn6 (syn6) | inst, samp | na walidacji (lr=0.01, epochs=5, batch=110, num_Dir_samples=50) | 0.779 ± 0.000 | 1/5, 4 NaN | 0.852 ± 0.025 | 0.050 | **NIEUDANE** | 0.35 / 0.06 |
+| Syn6 (syn6) | inst, pe | bazowe | 0.818 ± 0.027 | 5/5 | 0.856 ± 0.093 | 0.186 | **ZGODNE** | 0.26 / 0.06 |
+| Syn6 (syn6) | inst, pe | na walidacji (lr=0.05, epochs=20, batch=50) | 0.733 ± 0.090 | 5/5 | 0.856 ± 0.093 | 0.186 | **ZGODNE** | 0.23 / 0.06 |
+
+Bilans komórek lokalnych (inst-samp i inst-pe); komórka jest zgodna, gdy ma status ZGODNE albo LEPSZE:
+
+- Tab. 1 lokalne, bazowe hiperparametry: 5 / 12
+- Tab. 1 lokalne, najlepsze z bazowych i po strojeniu na teście (optymistyczne): 6 / 12
+- Tab. 1 lokalne, strojenie na walidacji: 3 / 12
 
 ## Tabela 2 – dane rzeczywiste (accuracy na top-k cechach; σ z Tab. 5)
 
