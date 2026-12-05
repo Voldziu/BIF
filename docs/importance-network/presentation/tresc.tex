@@ -1,0 +1,588 @@
+% Treść prezentacji. Kompilują ją dwa pliki:
+%   prezentacja.tex          - same slajdy (do wyświetlenia)
+%   prezentacja-notatki.tex  - slajdy, a po każdym strona z tekstem do powiedzenia
+\usepackage{fontspec}
+\usepackage[polish]{babel}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\definecolor{mlp}{HTML}{2A78D6}
+\definecolor{cnn}{HTML}{EB6834}
+\definecolor{glob}{HTML}{1BAF7A}
+\definecolor{ink}{HTML}{0B0B0B}
+\definecolor{muted}{HTML}{52514E}
+\definecolor{soft}{HTML}{E4E3DF}
+\definecolor{bad}{HTML}{B3261E}
+\definecolor{good}{HTML}{1B6E3C}
+
+\usetheme{default}
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{\hfill\color{muted}\scriptsize\insertframenumber\,/\,\inserttotalframenumber\hspace{1em}\vspace{0.6em}}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamercolor{structure}{fg=mlp}
+\setbeamercolor{normal text}{fg=ink}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamertemplate{itemize items}[circle]
+\setbeamerfont{note page}{size=\small}
+\setbeamertemplate{note page}{%
+  \vspace{0.6em}{\color{muted}\small Tekst do slajdu \insertframenumber: \insertframetitle}\par
+  \vspace{0.4em}\setlength{\parskip}{0.45em}\small\insertnote}
+
+\newcommand{\net}[1]{\texttt{#1}}
+\newcommand{\key}[1]{\textbf{\color{mlp}#1}}
+\newcommand{\lead}[1]{{\color{muted}#1}\par\vspace{0.5em}}
+
+\title{Czy sieć ważności w BIF musi być tak duża?}
+\subtitle{Eksperyment: architektura sieci ważności na MNIST 3 vs 8}
+\author{Mikołaj Machalski}
+\date{grudzień 2026}
+
+\begin{document}
+
+% ---------------------------------------------------------------------------
+\begin{frame}
+  \titlepage
+  \note{
+    Dzień dobry. Pokażę pierwszy eksperyment w mojej pracy, który wychodzi poza odtwarzanie papera BIF.
+
+    Pytanie jest proste: w eksperymencie na MNIST sieć, która wskazuje ważne fragmenty obrazu, jest większa
+    niż model, który wyjaśnia. Sprawdziłem, czy da się ją zastąpić mniejszą, w szczególności konwolucyjną.
+
+    Od razu powiem wynik: nie da się, przynajmniej według przyjętego kryterium. Ale po drodze wyszły trzy
+    rzeczy, które moim zdaniem są ciekawsze niż sam wynik, i im poświęcę drugą połowę prezentacji.
+  }
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Punkt wyjścia: eksperyment MNIST z papera BIF}
+  \lead{Zadanie: odróżnić cyfrę 3 od 8. Obraz 28$\times$28 dzielimy na 49 łatek 4$\times$4.}
+  \centering
+  \begin{tikzpicture}[
+      box/.style={draw=muted, rounded corners=2pt, minimum height=1.25cm, text width=2.1cm, align=center, font=\small},
+      arr/.style={-{Stealth[length=2.2mm]}, thick, muted}, node distance=0.42cm]
+    \node[box] (x) {obraz\\28$\times$28};
+    \node[box, right=of x, draw=mlp, very thick] (s) {\textbf{sieć}\\\textbf{ważności}\\49 wyników};
+    \node[box, right=of s] (k) {zostaw $k$ łatek\\o najwyższym wyniku};
+    \node[box, right=of k] (c) {klasyfikator\\post hoc};
+    \node[box, right=of c, text width=1.8cm] (a) {accuracy\\dla $k$};
+    \draw[arr] (x) -- (s); \draw[arr] (s) -- (k); \draw[arr] (k) -- (c); \draw[arr] (c) -- (a);
+    \node[box, below=0.9cm of s, draw=muted, dashed] (g) {zamrożony\\model $g$};
+    \draw[arr, dashed] (g) -- node[right, font=\scriptsize, text=muted] {uczy sieć ważności} (s);
+  \end{tikzpicture}
+
+  \vspace{0.8em}
+  \begin{itemize}
+    \item \key{Sieć ważności} dla każdego obrazu mówi, które łatki są ważne.
+    \item Uczy się tak, żeby zamrożony klasyfikator $g$ dalej dobrze działał na obrazie przeważonym tymi wynikami.
+    \item Ocena: zostawiamy $k = 1..5$ łatek, resztę zerujemy i mierzymy accuracy osobnym klasyfikatorem.
+  \end{itemize}
+  \note{
+    Najpierw kontekst. BIF to metoda wyjaśniania: dla zamrożonego modelu g uczy rozkład ważności cech.
+    W wariancie lokalnym ważność zależy od instancji i liczy ją osobna sieć, którą nazywam siecią ważności.
+
+    W eksperymencie na MNIST zadaniem jest odróżnienie trójki od ósemki. Obraz dzielimy na 49 łatek cztery na
+    cztery piksele. Sieć ważności dostaje obraz i zwraca 49 liczb, po jednej na łatkę.
+
+    Uczenie wygląda tak: mnożymy obraz przez znormalizowane wyniki i podajemy do zamrożonego klasyfikatora g.
+    Sieć ważności uczy się tak, żeby g dalej poprawnie klasyfikował. To jest point estimate, bez członu KL.
+
+    Ocena jest osobna. Zostawiamy k łatek o najwyższym wyniku, resztę zerujemy i sprawdzamy, czy inny,
+    niezależny klasyfikator, nazywany post hoc, nadal rozpoznaje cyfrę. Im wyższe accuracy przy małym k,
+    tym lepiej sieć wskazała to, co ważne. To jest Tabela 4 w paperze i ją mam odtworzoną: pięć na pięć
+    komórek zgodnych na pięciu seedach.
+  }
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Po co ten eksperyment}
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \centering
+      \begin{tikzpicture}[x=1cm,y=1cm]
+        \fill[mlp] (0,0) rectangle (1.6,3.417);
+        \fill[muted!55] (2.2,0) rectangle (3.8,3.273);
+        \node[above, font=\small\bfseries] at (0.8,3.417) {341\,749};
+        \node[above, font=\small\bfseries] at (3.0,3.273) {327\,301};
+        \node[below, font=\small, align=center] at (0.8,0) {sieć\\ważności};
+        \node[below, font=\small, align=center] at (3.0,0) {wyjaśniany\\model $g$};
+        \draw[muted] (-0.2,0) -- (4.0,0);
+      \end{tikzpicture}
+
+      {\small\color{muted}liczba parametrów}
+    \end{column}
+    \begin{column}{0.53\textwidth}
+      \begin{itemize}
+        \item Wyjaśnienie kosztuje więcej parametrów niż sam model.
+        \item Nikt nie sprawdził, ile z tej pojemności jest potrzebne.
+        \item Sieć z papera to MLP: nie zna geometrii obrazu, każdej pozycji uczy się osobno.
+      \end{itemize}
+      \vspace{0.6em}
+      \textbf{Pytanie:} czy mniejsza sieć, zwłaszcza konwolucyjna, wskaże te same łatki równie dobrze?
+
+      \vspace{0.6em}
+      {\small\color{muted}To podstawa dla dalszych zmian: rozmiar łatki i większe obrazy.}
+    \end{column}
+  \end{columns}
+  \note{
+    Skąd pomysł. Sieć ważności z papera to MLP 784, 300, 300, 49 z BatchNorm. Ma 341 tysięcy parametrów.
+    Wyjaśniany model g ma 327 tysięcy. Czyli wyjaśnienie jest większe niż to, co wyjaśnia.
+
+    W paperze nie ma żadnego uzasadnienia tego rozmiaru i nikt nie sprawdził, ile z tej pojemności jest
+    potrzebne. Do tego MLP nie zna geometrii obrazu. Dla niego piksele to pozycje na liście, więc tego, jak
+    wygląda kreska, musi się nauczyć osobno w każdym miejscu. Sieć konwolucyjna ma tę wiedzę wbudowaną.
+
+    Stąd pytanie badawcze: czy mniejsza sieć, w szczególności konwolucyjna, da tę samą jakość wyjaśnień.
+
+    To nie jest pytanie dla samej ciekawości. Kolejne eksperymenty, czyli inne rozmiary łatek i większe
+    obrazy, wymagają sieci, która się skaluje. Chciałem wiedzieć, której sieci tam użyć.
+  }
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Kandydaci: co widzi jeden wynik łatki}
+  \lead{\key{Pole recepcyjne} wyniku to piksele obrazu, które mogą na ten wynik wpłynąć.}
+  \centering
+  \newcommand{\gridbase}{\draw[soft, step=0.4] (0,0) grid (2.8,2.8); \draw[muted] (0,0) rectangle (2.8,2.8);}
+  \begin{tikzpicture}
+    \begin{scope}
+      \fill[cnn!35] (1.2,1.2) rectangle (1.6,1.6); \gridbase
+      \draw[cnn, very thick] (1.2,1.2) rectangle (1.6,1.6);
+      \node[below, font=\small, align=center] at (1.4,0) {\net{cnn-local}\\4$\times$4: sama łatka\\\textbf{145} parametrów};
+    \end{scope}
+    \begin{scope}[xshift=3.4cm]
+      \fill[cnn!35] (1.1,1.1) rectangle (1.7,1.7); \gridbase
+      \draw[cnn, very thick] (1.2,1.2) rectangle (1.6,1.6);
+      \node[below, font=\small, align=center] at (1.4,0) {\net{cnn-neigh}\\6$\times$6: łatka i sąsiedzi\\\textbf{2\,161}};
+    \end{scope}
+    \begin{scope}[xshift=6.8cm]
+      \fill[cnn!35] (0.7,0.7) rectangle (2.1,2.1); \gridbase
+      \draw[cnn, very thick] (1.2,1.2) rectangle (1.6,1.6);
+      \node[below, font=\small, align=center] at (1.4,0) {\net{cnn-wide}\\14$\times$14: ćwierć obrazu\\\textbf{4\,481}};
+    \end{scope}
+    \begin{scope}[xshift=10.2cm]
+      \fill[mlp!30] (0,0) rectangle (2.8,2.8); \gridbase
+      \draw[mlp, very thick] (1.2,1.2) rectangle (1.6,1.6);
+      \node[below, font=\small, align=center] at (1.4,0) {\net{mlp-*}\\28$\times$28: cały obraz\\\textbf{2\,551 -- 341\,749}};
+    \end{scope}
+  \end{tikzpicture}
+
+  \vspace{0.3em}
+  {\small Do tego warianty \net{-half} (połowa kanałów) i \net{global}: 49 liczb, ten sam ranking łatek dla każdego obrazu.}
+  \note{
+    Kandydatów jest trzynaście. Żeby je uporządkować, używam pojęcia pola recepcyjnego. To zbiór pikseli,
+    które mogą wpłynąć na wynik jednej łatki. Na rysunku ramka to oceniana łatka, a tło to jej pole recepcyjne.
+
+    cnn-local to jeden filtr cztery na cztery przesuwany co cztery piksele. Wynik łatki zależy tylko od jej
+    szesnastu pikseli. Ma 145 parametrów, bo ten sam filtr działa we wszystkich 49 miejscach.
+
+    cnn-neigh dokłada warstwę trzy na trzy, więc widzi łatkę i pierścień jednego piksela wokół. To wystarcza,
+    żeby wykryć krawędź kreski.
+
+    cnn-wide ma jeszcze jedną warstwę na siatce łatek, więc każda łatka dostaje informację od ośmiu sąsiednich.
+    To okno czternaście na czternaście, ćwierć obrazu.
+
+    MLP widzą zawsze cały obraz. Oprócz sieci z papera mam pięć wąskich MLP z jedną warstwą ukrytą, od 300
+    do 3 neuronów. To jest kontrola: bez niej dobry wynik sieci konwolucyjnej mógłby znaczyć tylko tyle, że
+    sieć z papera jest za duża.
+
+    Każda sieć konwolucyjna ma też wariant z połową kanałów. I jest kandydat global: w ogóle bez sieci,
+    49 uczonych liczb, ten sam ranking łatek dla każdego obrazu. On pokazuje, ile daje wybór per instancja.
+  }
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Dwie miary kosztu, które się rozchodzą}
+  \centering\small
+  \begin{tabular}{lrrl}
+    \toprule
+    Kandydat & Parametry & Mnożenia-dodawania & Pole recepcyjne \\
+    \midrule
+    \net{mlp-paper} (referencja) & 341\,749 & 339\,900 & 28$\times$28 \\
+    \net{mlp-300} & 250\,249 & 249\,900 & 28$\times$28 \\
+    \net{mlp-30} & 25\,069 & \textbf{24\,990} & 28$\times$28 \\
+    \net{mlp-3} & 2\,551 & 2\,499 & 28$\times$28 \\
+    \midrule
+    \net{cnn-wide} & 4\,481 & 270\,480 & 14$\times$14 \\
+    \net{cnn-neigh} & \textbf{2\,161} & 157\,584 & 6$\times$6 \\
+    \net{cnn-local} & 145 & 6\,664 & 4$\times$4 \\
+    \midrule
+    \net{global} & 49 & 0 & brak \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.8em}\normalsize
+  \begin{itemize}
+    \item \net{cnn-neigh} ma \textbf{158 razy mniej parametrów} niż \net{mlp-paper}, ale tylko \textbf{2,2 razy mniej obliczeń}.
+    \item \net{mlp-30} ma 12 razy więcej parametrów niż \net{cnn-neigh}, a liczy się 6 razy taniej.
+  \end{itemize}
+  \note{
+    Koszt mierzę na dwa sposoby i to jest ważne, bo te miary mówią co innego.
+
+    Pierwsza to liczba uczonych parametrów. Druga to liczba mnożeń i dodawań na jedno wyjaśnienie, czyli
+    jedno przejście jednego obrazu przez sieć. Liczę ją analitycznie z kształtów warstw, więc nie zależy od
+    maszyny. Test sprawdza obie liczby dla wszystkich trzynastu kandydatów.
+
+    Proszę spojrzeć na cnn-neigh. Ma 158 razy mniej parametrów niż sieć z papera, ale tylko 2,2 raza mniej
+    obliczeń. Konwolucja ma mało wag, ale używa ich w każdym miejscu obrazu.
+
+    Z drugiej strony mlp-30 ma dwanaście razy więcej parametrów niż cnn-neigh, a liczy się sześć razy taniej.
+
+    Dlatego z góry ustaliłem, że zwycięzcę wybieram po obliczeniach, a przy remisie po parametrach. Raport
+    pokazuje obie miary, żeby było widać też najmniejszą sieć.
+  }
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Protokół: zmienia się tylko sieć ważności}
+  \centering
+  \begin{tikzpicture}[
+      box/.style={draw=muted, rounded corners=2pt, minimum height=1.5cm, text width=2.95cm, align=center, font=\footnotesize},
+      arr/.style={-{Stealth[length=2.2mm]}, thick, muted}, node distance=0.36cm]
+    \node[box] (g) {\textbf{1. Wspólny model $g$}\\jeden na seed, wagi\\jak w Tab. 4};
+    \node[box, right=of g] (v) {\textbf{2. Strojenie}\\lr $\in$ \{0.001, 0.003, 0.01\}\\walidacja 20\%, seedy 0, 1};
+    \node[box, right=of v] (t) {\textbf{3. Wynik}\\wybrany lr, zbiór testowy\\seedy 0..4};
+    \node[box, right=of t] (c) {\textbf{4. Kryterium}\\dla każdego $k$: nie gorzej\\niż referencja $-$ tolerancja};
+    \draw[arr] (g) -- (v); \draw[arr] (v) -- (t); \draw[arr] (t) -- (c);
+  \end{tikzpicture}
+
+  \vspace{0.9em}
+  \begin{itemize}
+    \item \key{Referencja}: sieć z papera strojona tą samą procedurą. Porównanie strojonego ze strojonym.
+    \item \key{Tolerancja} $= \max(2\sigma_{\text{ref}},\ 0{,}01)$, osobno dla każdego $k$.
+    \item \key{Zwycięzca}: najmniej mnożeń-dodawań wśród tych, którzy spełniają kryterium dla wszystkich $k$.
+    \item \key{Wyciek etykiety}: jak bardzo wybór łatek różni się między klasami. Tylko diagnostyka.
+  \end{itemize}
+  {\small\color{muted}148 przebiegów: 78 strojenie + 65 końcowe + 5 wiersz papera. 10,5 minuty na jednym procesie.}
+  \note{
+    Zależało mi, żeby jedyną różnicą między kandydatami była sieć ważności i jej learning rate.
+
+    Po pierwsze, model g. Liczę go raz na seed, dokładnie w kolejności z papera, i każdy kandydat dostaje
+    kopię tych samych wag. To są te same wagi, co w przebiegu Tabeli 4, co sprawdza test.
+
+    Po drugie, strojenie. Każdy kandydat dostaje siatkę trzech learning rate. Wybieram na walidacji, czyli na
+    20 procentach części treningowej, na seedach 0 i 1. Zbiór testowy nie bierze udziału w wyborze.
+
+    Po trzecie, wynik. Wybrany learning rate, pełna część treningowa, zbiór testowy, pięć seedów.
+
+    Po czwarte, kryterium. Referencją jest sieć z papera strojona tą samą procedurą, bo porównanie
+    strojonych z niestrojoną faworyzowałoby nowe sieci. Tolerancja to maksimum z dwóch sigm referencji i
+    jednego punktu procentowego. Kandydat musi się zmieścić dla każdego k od 1 do 5.
+
+    Zwycięzcą zostaje najtańszy w obliczeniach kandydat, który spełnia kryterium.
+
+    Dodatkowo liczę wyciek etykiety. To suma po łatkach różnicy częstości wyboru łatki między trójkami a
+    ósemkami. Zero znaczy, że obie klasy wybierają te same łatki. Dwa k znaczy, że zupełnie różne. Wyciek
+    nie wpływa na wynik, ale za chwilę okaże się najważniejszą obserwacją.
+
+    Całość to 148 przebiegów i dziesięć i pół minuty na laptopie.
+  }
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Wynik: zwycięzcy nie ma}
+  \begin{columns}[c]
+    \begin{column}{0.66\textwidth}
+      \includegraphics[width=\textwidth]{figures/accuracy_k3.pdf}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \begin{itemize}
+        \item Żaden z 12 kandydatów nie spełnia kryterium dla $k \ge 2$.
+        \item Najlepsi tracą do referencji około \textbf{6--7 p.p.}
+        \item Dla $k = 1$ mieszczą się prawie wszyscy, ale tolerancja wynosi tam aż 0{,}070.
+      \end{itemize}
+      \vspace{0.4em}
+      {\small\color{muted}Następna zmiana (rozmiar łatki) używa sieci z papera.}
+    \end{column}
+  \end{columns}
+  \note{
+    Wynik główny: zwycięzcy nie ma.
+
+    Na wykresie jest accuracy dla k równego 3. Każdy punkt to średnia z pięciu seedów, wąsy to odchylenie
+    standardowe. Szary obszar po prawej to miejsce, gdzie kryterium jest spełnione. Jest w nim tylko
+    referencja z wynikiem 0,972.
+
+    Najlepsi kandydaci, czyli mlp-30 i cnn-wide, mają 0,904. Brakuje im prawie siedmiu punktów procentowych,
+    a tolerancja wynosi tu trzy.
+
+    Dla k równego 1 mieszczą się prawie wszyscy, ale to nie jest sukces. Sama referencja ma tam duży rozrzut,
+    sigma 0,035, więc tolerancja wynosi aż siedem punktów. Dla k od 2 do 5 nie mieści się nikt. Przy k
+    równym 5 najlepsi mają 0,926 wobec 0,985, a tolerancja to jeden punkt.
+
+    Praktyczna konsekwencja: w następnej zmianie, o rozmiarze łatki, używam sieci z papera.
+  }
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Koszt a jakość: skok jest dopiero przy sieci z papera}
+  \centering
+  \includegraphics[width=0.74\textwidth]{figures/cost_k5.pdf}
+
+  \vspace{-0.2em}
+  \begin{itemize}
+    \item Od 30 do 300 neuronów jakość MLP się nie zmienia (0{,}914 i 0{,}921). Sam rozmiar nie pomaga.
+    \item \net{cnn-wide} dorównuje najlepszym wąskim MLP przy \textbf{76 razy mniej} parametrów niż referencja.
+  \end{itemize}
+  \note{
+    Tu jest accuracy dla k równego 5 względem obu miar kosztu. Oś pozioma jest logarytmiczna.
+
+    Pierwsza obserwacja: sam rozmiar nie tłumaczy wyniku. mlp-30 ma 0,914, mlp-300 ma 0,921. Dziesięć razy
+    więcej neuronów i praktycznie to samo. Skok do 0,985 jest dopiero przy sieci z papera.
+
+    Sieć z papera różni się od mlp-300 dwiema rzeczami naraz: ma drugą warstwę ukrytą i ma BatchNorm.
+    Mój eksperyment tych dwóch rzeczy nie rozdziela. To jest jego ograniczenie i wrócę do tego.
+
+    Druga obserwacja: cnn-wide ma 4 481 parametrów, czyli 76 razy mniej niż referencja, i dorównuje
+    najlepszym wąskim MLP. Czyli konwolucja jest oszczędna w parametrach, tak jak się spodziewałem.
+
+    Ale na prawym wykresie widać, że w obliczeniach cnn-wide leży tuż obok sieci z papera. A na procesorze
+    uczy się nawet wolniej: 13 sekund wobec 2,5. Czyli konwolucja nie jest tu tańsza w praktyce.
+  }
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Wyciek etykiety: najlepsza sieć najmocniej zdradza klasę}
+  \begin{columns}[c]
+    \begin{column}{0.62\textwidth}
+      \includegraphics[width=\textwidth]{figures/leak_k5.pdf}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{itemize}
+        \item Wyciek rośnie z polem recepcyjnym: 3{,}5 $\to$ 3{,}9 $\to$ 4{,}9 $\to$ 6{,}4--7{,}2.
+        \item \net{mlp-paper}: \textbf{9{,}06 na 10}. Trójki i ósemki dostają prawie rozłączne łatki.
+      \end{itemize}
+      \vspace{0.4em}
+      \textbf{Hipoteza (niesprawdzona):} accuracy post hoc nagradza zakodowanie klasy w \emph{położeniu} łatek, nie tylko wskazanie ważnych pikseli.
+    \end{column}
+  \end{columns}
+  \note{
+    To jest moim zdaniem najważniejszy slajd.
+
+    Na osi poziomej jest wyciek etykiety dla k równego 5. Zero znaczy, że trójki i ósemki dostają te same
+    łatki. Dziesięć znaczy, że zupełnie różne.
+
+    Oczekiwanie z projektu się potwierdziło: wyciek rośnie z polem recepcyjnym. cnn-local ma 3,5, cnn-neigh
+    3,9, cnn-wide 4,9, wąskie MLP od 6,4 do 7,2. Sieć, która widzi mały fragment, nie rozpoznaje całej cyfry,
+    więc nie może dopasować wyboru do klasy.
+
+    A sieć z papera ma 9,06 na 10. Czyli dla trójek i ósemek wybiera prawie rozłączne zestawy łatek. I to
+    ona ma najwyższe accuracy.
+
+    Moja interpretacja, której jeszcze nie sprawdziłem: miara accuracy post hoc może nagradzać to, że sieć
+    sama rozpoznaje cyfrę i koduje odpowiedź w położeniu łatek. Klasyfikator post hoc widzi wtedy nie tylko
+    piksele, ale też to, gdzie są. Jeśli tak, to kryterium ,,nie gorzej niż sieć z papera'' premiuje sieci,
+    które widzą cały obraz, niezależnie od tego, czy lepiej wyjaśniają.
+
+    Uczciwie: korelacja wycieku z accuracy po trzynastu sieciach to 0,61, czyli umiarkowana, i to jest
+    korelacja, nie dowód. Żeby to rozstrzygnąć, potrzebna jest ocena, w której klasyfikator nie widzi
+    położenia łatek, albo porównanie przy wyrównanym wycieku.
+  }
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Stabilność: dwa wyniki opisują awarię uczenia, nie architekturę}
+  \begin{columns}[c]
+    \begin{column}{0.64\textwidth}
+      \includegraphics[width=\textwidth]{figures/seeds_k5.pdf}
+    \end{column}
+    \begin{column}{0.36\textwidth}
+      \begin{itemize}
+        \item \net{cnn-wide-half} i \net{cnn-neigh-half}: przy lr 0{,}01 strata dochodzi do NaN w \textbf{4 z 10} przebiegów.
+        \item Walidacja na 2 seedach tego nie wychwyciła.
+        \item \net{cnn-wide} i \net{cnn-local}: najmniejszy rozrzut między seedami.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{
+    Teraz to, co poszło źle w samych liczbach.
+
+    Każdy punkt to jeden seed. Krzyżyki to przebiegi, w których strata doszła do NaN, czyli uczenie się
+    rozbiegło. Takie przebiegi mają accuracy 0,509, czyli poziom losowy.
+
+    Dotyczy to dwóch kandydatów: cnn-wide-half, trzy z pięciu seedów, i cnn-neigh-half, jeden z pięciu.
+    Oba dostały z walidacji learning rate 0,01. Na walidacji, na dwóch seedach, przy tym learning rate się
+    nie rozbiegły. Na teście już tak.
+
+    Czyli średnie tych dwóch kandydatów w tabeli nie mówią nic o architekturze. Mówią, że wybór learning
+    rate na dwóch seedach nie wychwytuje niestabilności. Zaznaczyłem to we wnioskach.
+
+    Przyczyny NaN jeszcze nie zbadałem. Podejrzewam dzielenie przez zero w normalizacji wyników, gdy
+    wszystkie wyniki po softplus są bliskie zeru. To jest w kodzie z papera.
+
+    Pozytywna strona tego wykresu: cnn-wide i cnn-local mają bardzo mały rozrzut między seedami. Są słabsze
+    od referencji, ale przewidywalne. Wąskie MLP potrafią się różnić o 30 punktów między seedami.
+  }
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Co poszło dobrze}
+  \begin{itemize}\setlength{\itemsep}{0.55em}
+    \item[\color{good}$\checkmark$] \textbf{Wyniki papera nietknięte.} Tab. 4 bit w bit ta sama: 25 z 25 wartości. Wiersz papera w nowym eksperymencie też.
+    \item[\color{good}$\checkmark$] \textbf{Uczciwe porównanie.} Ten sam model $g$ dla wszystkich, wynik kandydata nie zależy od kolejności uruchomienia, zbiór testowy poza strojeniem.
+    \item[\color{good}$\checkmark$] \textbf{Hipoteza o wycieku potwierdzona.} Wyciek rośnie z polem recepcyjnym, monotonicznie.
+    \item[\color{good}$\checkmark$] \textbf{Koszt niezależny od maszyny.} Parametry i mnożenia-dodawania liczone analitycznie i sprawdzone testem dla 13 sieci.
+    \item[\color{good}$\checkmark$] \textbf{Powtarzalność.} Jedna komenda, wznawianie po przerwaniu, raport generowany z pliku wyników. 10,5 minuty.
+    \item[\color{good}$\checkmark$] \textbf{Znalezione trzy problemy w kodzie papera}, opisane, nie naprawione po cichu.
+  \end{itemize}
+  \note{
+    Podsumuję, co się udało.
+
+    Po pierwsze, nie zepsułem reprodukcji. Tabela 4 daje bit w bit te same wartości co przed zmianą,
+    dwadzieścia pięć z dwudziestu pięciu. Wiersz papera w nowym eksperymencie też jest identyczny, a to
+    jednocześnie dowodzi, że współdzielony model g ma właściwe wagi.
+
+    Po drugie, porównanie jest uczciwe. Wszyscy kandydaci mają ten sam model g. Wynik kandydata nie zależy
+    od tego, kto był liczony przed nim. Zbiór testowy nie brał udziału w wyborze learning rate. To
+    sprawdzał osobny przegląd kodu.
+
+    Po trzecie, hipoteza o wycieku się potwierdziła. To jest wynik pozytywny mimo braku zwycięzcy.
+
+    Po czwarte, koszt nie zależy od maszyny i jest sprawdzony testem.
+
+    Po piąte, eksperyment jest powtarzalny: jedna komenda, wznawianie, raport generowany z pliku wyników.
+
+    Po szóste, przy okazji znalazłem trzy problemy w kodzie z papera. Zgodnie z zasadą w projekcie opisałem
+    je w osobnym pliku i nie naprawiałem po cichu, bo naprawa zmieniłaby wyniki reprodukcji.
+  }
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Co poszło źle i czego ten eksperyment nie rozstrzyga}
+  \begin{itemize}\setlength{\itemsep}{0.55em}
+    \item[\color{bad}$\times$] \textbf{Brak zwycięzcy.} Cel praktyczny (tańsza sieć do dalszych eksperymentów) nieosiągnięty.
+    \item[\color{bad}$\times$] \textbf{Rozbieżność uczenia.} 4 z 10 przebiegów dwóch sieci \net{-half} kończy się NaN.
+    \item[\color{bad}$\times$] \textbf{Za wąska siatka learning rate.} 8 z 12 kandydatów wybrało wartość skrajną.
+    \item[\color{bad}$\times$] \textbf{Głębokość i BatchNorm zmieniają się razem.} Nie wiadomo, co daje przewagę sieci z papera.
+    \item[\color{bad}$\times$] \textbf{Kryterium może mierzyć wyciek.} Jeśli tak, ,,nie gorzej niż \net{mlp-paper}'' jest złym celem.
+    \item[\color{bad}$\times$] \textbf{Remisy.} Ocena z papera przerywa się, gdy dwie łatki mają ten sam wynik; musiałem dodać regułę rozstrzygania poza pierwotnym projektem.
+  \end{itemize}
+  \note{
+    Teraz uczciwie o tym, co nie wyszło.
+
+    Brak zwycięzcy. Chciałem mieć tańszą sieć do kolejnych eksperymentów i jej nie mam.
+
+    Rozbieżność uczenia, o której mówiłem: cztery z dziesięciu przebiegów dwóch sieci kończą się NaN.
+    Siatka learning rate jest za wąska. Osiem z dwunastu kandydatów wybrało wartość z brzegu siatki, więc
+    optimum może leżeć poza nią. Sieć z papera jest na learning rate prawie niewrażliwa, małe sieci nie.
+
+    Głębokość i BatchNorm zmieniają się razem, więc nie umiem powiedzieć, co daje przewagę sieci z papera.
+    Brakuje kandydata z dwiema warstwami bez BatchNorm albo z jedną warstwą z BatchNorm.
+
+    Kryterium. Jeśli accuracy post hoc częściowo mierzy wyciek, to wymaganie ,,nie gorzej niż sieć z papera''
+    jest złym celem i wniosek ,,mała sieć nie wystarcza'' byłby przedwczesny.
+
+    I remisy. Ocena z papera zakłada, że żadne dwie łatki nie mają tego samego wyniku, i sprawdza to asercją.
+    Małe sieci konwolucyjne dają remisy często, głównie na pustych łatkach. Bez zmiany cnn-local w ogóle nie
+    dałoby się policzyć. Dodałem regułę: zostaje dokładnie k łatek, przy remisie ta o mniejszym indeksie.
+    Ścieżka z papera została bez zmian. Ale to jest decyzja dodana w trakcie, poza pierwotnym projektem.
+  }
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Wnioski i co dalej}
+  \textbf{Wnioski}
+  \begin{enumerate}
+    \item Według przyjętego kryterium sieci z papera nie da się zastąpić mniejszą.
+    \item Sama liczba parametrów nie decyduje o jakości: 30 i 300 neuronów dają to samo.
+    \item Sieci konwolucyjne są oszczędne w parametrach i stabilne, ale nie tańsze w obliczeniach.
+    \item Im większe pole recepcyjne, tym bardziej wybór łatek zależy od klasy.
+  \end{enumerate}
+  \vspace{0.6em}
+  \textbf{Co dalej}
+  \begin{itemize}
+    \item Rozmiar łatki 1..7 z siecią z papera (zaplanowana następna zmiana).
+    \item Dwa brakujące kandydaty: rozdzielić głębokość od BatchNorm.
+    \item Ocena odporna na wyciek: ile accuracy \net{mlp-paper} pochodzi z położenia łatek?
+    \item Niższe learning rate i zabezpieczenie normalizacji dla sieci konwolucyjnych.
+  \end{itemize}
+  \note{
+    Na koniec cztery wnioski.
+
+    Jeden: według przyjętego kryterium sieci z papera nie da się zastąpić żadną z dwunastu mniejszych.
+
+    Dwa: sama liczba parametrów nie decyduje. Trzydzieści i trzysta neuronów dają to samo.
+
+    Trzy: sieci konwolucyjne są oszczędne w parametrach i stabilne między seedami, ale nie są tańsze w
+    obliczeniach i na procesorze uczą się wolniej.
+
+    Cztery: im większe pole recepcyjne, tym bardziej wybór łatek zależy od klasy. I najlepsza sieć jest
+    jednocześnie tą, która najmocniej zdradza klasę.
+
+    Co dalej. Zgodnie z planem robię eksperyment z rozmiarem łatki, z siecią z papera.
+
+    Ale chciałbym zapytać Pana Promotora o zdanie w sprawie trzech dodatkowych kroków. Pierwszy to dwa
+    brakujące kandydaty, żeby rozdzielić głębokość od BatchNorm. To jest tanie, kilka minut obliczeń.
+    Drugi to ocena odporna na wyciek. To jest większa praca, ale może zmienić interpretację Tabeli 4
+    z papera, nie tylko mojego eksperymentu. Trzeci to niższe learning rate dla sieci konwolucyjnych.
+
+    Dziękuję, chętnie odpowiem na pytania.
+  }
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\appendix
+\begin{frame}{Zapas: pełna tabela wyników (zbiór testowy, 5 seedów)}
+  \centering\scriptsize
+  \begin{tabular}{lrrlccccc}
+    \toprule
+    Kandydat & Param. & Mn.-dod. & lr & $k=1$ & $k=2$ & $k=3$ & $k=4$ & $k=5$ \\
+    \midrule
+    \net{global} & 49 & 0 & 0.01 & 0.752 & 0.717 & 0.830 & 0.856 & 0.862 \\
+    \net{mlp-3} & 2\,551 & 2\,499 & 0.003 & 0.736 & 0.786 & 0.838 & 0.868 & 0.881 \\
+    \net{cnn-local-half} & 73 & 3\,332 & 0.003 & 0.648 & 0.715 & 0.785 & 0.835 & 0.867 \\
+    \net{cnn-local} & 145 & 6\,664 & 0.01 & 0.666 & 0.739 & 0.804 & 0.851 & 0.883 \\
+    \net{mlp-10} & 8\,389 & 8\,330 & 0.01 & 0.797 & 0.858 & 0.869 & 0.867 & 0.865 \\
+    \net{mlp-30} & 25\,069 & 24\,990 & 0.01 & 0.803 & 0.874 & 0.904 & 0.906 & 0.914 \\
+    \net{cnn-neigh-half} & 569 & 53\,704 & 0.01 & 0.669 & 0.751 & 0.788 & 0.819 & 0.831 \\
+    \net{cnn-wide-half} & 1\,153 & 81\,928 & 0.01 & 0.626 & 0.646 & 0.652 & 0.662 & 0.667 \\
+    \net{mlp-100} & 83\,449 & 83\,300 & 0.003 & 0.805 & 0.826 & 0.871 & 0.900 & 0.926 \\
+    \net{cnn-neigh} & 2\,161 & 157\,584 & 0.001 & 0.707 & 0.804 & 0.846 & 0.880 & 0.902 \\
+    \net{mlp-300} & 250\,249 & 249\,900 & 0.003 & 0.802 & 0.842 & 0.883 & 0.898 & 0.921 \\
+    \net{cnn-wide} & 4\,481 & 270\,480 & 0.001 & 0.792 & 0.848 & 0.904 & 0.919 & 0.926 \\
+    \midrule
+    \net{mlp-paper} (referencja) & 341\,749 & 339\,900 & 0.003 & 0.805 & 0.941 & 0.972 & 0.981 & 0.985 \\
+    Tolerancja & & & & 0.070 & 0.053 & 0.031 & 0.015 & 0.010 \\
+    Wiersz papera (Tab. 4) & & & 0.003 & 0.802 & 0.937 & 0.975 & 0.984 & 0.986 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.5em}
+  {\scriptsize\color{muted}Posortowane po mnożeniach-dodawaniach. Źródło: \texttt{docs/importance-network/mnist-architecture.md}.}
+  \note{
+    Slajd zapasowy na pytania o konkretne liczby. Tabela jest posortowana po mnożeniach-dodawaniach.
+
+    Wiersz papera to sieć z papera bez strojenia, ścieżką z papera. Zgadza się z Tabelą 4 bit w bit.
+    Referencja to ta sama sieć strojona moją procedurą. Różnią się minimalnie, bo w eksperymencie generator
+    liczb losowych jest ustawiany na nowo przed utworzeniem każdej sieci, żeby kandydaci na siebie nie wpływali.
+
+    Wiersze cnn-wide-half i cnn-neigh-half są zaniżone przez przebiegi zakończone NaN.
+  }
+\end{frame}
+
+\begin{frame}{Zapas: trzy problemy znalezione w kodzie papera}
+  \begin{enumerate}\setlength{\itemsep}{0.7em}
+    \item \textbf{Remisy w wyborze łatek.} \texttt{hard\_select\_data} zakłada brak remisów i przerywa ocenę asercją. Na ścieżce z papera remisu nie ma, więc Tab. 4 jest bezpieczna.
+    \item \textbf{BatchNorm sieci ważności w trybie uczenia podczas oceny.} Wyniki sieci z papera zależą od składu batchy ewaluacyjnych. Naprawa zmieniłaby Tab. 4, więc zostaje bez zmian.
+    \item \textbf{NaN przy uczeniu małych sieci.} Przyczyna niezbadana; podejrzenie: dzielenie przez sumę wyników bliską zeru.
+  \end{enumerate}
+  \vspace{0.6em}
+  {\small\color{muted}Wszystkie trzy opisane w \texttt{REFACTOR\_PROBLEMS.md}. Żadnego nie naprawiłem po cichu.}
+  \note{
+    Slajd zapasowy o problemach w kodzie z papera.
+
+    Pierwszy to remisy, o których mówiłem.
+
+    Drugi jest istotny dla interpretacji. Sieć z papera ma BatchNorm, a kod nigdy nie przełącza jej w tryb
+    ewaluacji. Podczas oceny normalizuje więc statystykami batcha tysiąca przetasowanych obrazów testowych.
+    Wynik dla jednego obrazu zależy od tego, jakie inne obrazy są z nim w batchu. Pozostałe moje sieci
+    BatchNorm nie mają. To może być część przewagi sieci z papera, ale tego nie sprawdzałem.
+
+    Trzeci to NaN. Przyczyny nie zbadałem, mam tylko podejrzenie.
+
+    Wszystkie trzy są opisane w pliku z problemami. Naprawa drugiego zmieniłaby wyniki reprodukcji, więc
+    powinna być osobną, jawną zmianą.
+  }
+\end{frame}
+
+\end{document}

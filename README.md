@@ -116,6 +116,19 @@ The classifier is saved in `data/checkpoints/bin_mnist_classifiers/` (a pre-trai
 uv run bif-mnist
 ```
 
+`--importance-network NAME` swaps the importance network for one of the candidates of the
+architecture experiment (`mlp-paper`, `mlp-300`, `mlp-100`, `mlp-30`, `mlp-10`, `mlp-3`,
+`cnn-wide`, `cnn-wide-half`, `cnn-neigh`, `cnn-neigh-half`, `cnn-local`, `cnn-local-half`,
+`global`; see `src/bif/mnist/importance_networks.py`). The default, `mlp-paper`, is the paper's
+network, and a run without the option gives the same results as before. An unknown name stops
+the run with the list of names before any data is loaded or any model trained. With any other
+network the evaluation keeps exactly k patches even when patch scores tie (the lower patch index
+wins); the default path keeps the paper's selection, which stops on a tie.
+
+```
+uv run bif-mnist --switch-epochs 1 --classifier-epochs 1 --importance-network cnn-wide
+```
+
 ### IV. Reproducing the paper results (BIF rows of section 5)
 
 `bif-reproduce` runs every BIF cell of Tables 1, 2 and 4 of the paper (Syn1-6 global / inst-samp /
@@ -208,6 +221,52 @@ Exact values depend on the machine and the torch thread count. The smoke test co
 `--seed 0` against a per-machine reference in `tests/reference_values.json`; on a new machine it is
 skipped until recorded with `BIF_RECORD_REFERENCE=1 uv run pytest tests/test_smoke.py::test_xor_seed0_mcc`
 (only on code known not to change results).
+
+### V. Architecture of the MNIST importance network
+
+`bif-importance-network` compares 13 importance networks for MNIST 3 vs 8 (the candidates of
+`--importance-network` above) on quality and cost. Everything else stays as in the default
+`bif-mnist`: the task, the 4x4 patches, the post-hoc classifier, epochs and batch size. For a
+given seed and data split every candidate starts from a copy of the same trained model g.
+
+```
+uv run bif-importance-network --list                          # candidates with cost, no training
+caffeinate -i uv run bif-importance-network                   # both stages and the paper row
+uv run bif-importance-network --candidates mlp-3,global       # a subset of the candidates
+uv run bif-importance-network --report                        # only (re)write the report
+uv run bif-importance-network --candidates mlp-3 --seeds 1 --stages val,test \
+    --classifier-epochs 1 --switch-epochs 1 --results /tmp/smoke.jsonl   # a smoke run, seconds
+```
+
+- Stage 1 picks the learning rate of every candidate from 1e-3, 3e-3 and 1e-2: model g and
+  the importance network train on 80% of the training part, post-hoc accuracy is measured on the
+  remaining 20%, seeds 0 and 1. The best mean over both seeds and k = 1..5 wins; a tie goes to the
+  smaller rate.
+- Stage 2 runs the chosen rate on the full training part and the test set, seeds 0..N-1
+  (`--seeds`, default 5). A candidate whose grid is incomplete (a run missing or failed) gets no
+  stage 2, with a warning. Next to it runs the paper row: `mlp-paper` at lr 0.003 through the
+  unchanged `bif-mnist` path, whose values equal the Tab. 4 cell of `bif-reproduce` at the same
+  thread count. `--stages val,test,paper` limits what runs.
+- Evaluation keeps the k patches with the highest scores; where scores tie, the lower patch
+  index wins (small convolutions often score patches alike, and the paper's selection would
+  stop the run). Without a tie these are the patches the paper's selection keeps. The label leak
+  uses the same patches.
+- Cost is analytic: trainable parameters and multiply-adds per explanation (one image through
+  the importance network). Training time of the importance network is stored as a secondary
+  measure.
+- Results are appended to `outputs/importance-network/results.jsonl`, one record per
+  (candidate, lr, stage, seed, k) with accuracy, cost, training time, per-epoch loss, label leak
+  of the selected patches, thread count, environment and timestamp. Every run is appended as
+  soon as it ends, also with `--jobs` above 1, so an interrupted series loses only the runs in
+  progress. A rerun skips runs already in the file (`--force` recomputes). `--results PATH` uses another file; `--classifier-epochs`
+  and `--switch-epochs` shorten training for smoke runs and need such a file of their own.
+- Runs sharing (stage, seed) form one group that trains g once, so stage 1 runs at most 2 groups
+  at once and stage 2 up to 5 plus the paper row. `--jobs` and `--threads-per-job` (default 2)
+  work as in `bif-reproduce`.
+- `--report` writes `docs/importance-network/mnist-architecture.md` (and a figure next to it) from
+  the results file: candidates sorted by multiply-adds, the chosen rate, accuracy ± std for
+  k = 1..5, status against the tuned `mlp-paper`, label leak, training time, the paper row and
+  the winner (the cheapest candidate meeting the criterion).
 
 ## Benchmark methods
 

@@ -19,6 +19,8 @@ import torch.nn.functional as nnf
 import torch.optim as optim
 from torch.utils.data import DataLoader
 
+from bif.mnist.importance_networks import build_network, cost
+
 # from data.tab_dataloader import load_cervical, load_adult, load_credit
 # from switch_model_wrapper import SwitchWrapper, loss_function, MnistNet
 from bif.mnist.switch_model_wrapper import (
@@ -33,6 +35,7 @@ matplotlib.use("Agg")  # to plot without Xserver
 from bif.mnist.mnist_posthoc_accuracy_eval import test_posthoc_acc
 from bif.mnist.mnist_utils import (
     hard_select_data,
+    hard_select_patches,
     load_two_label_mnist_data,
     make_select_loader,
     switch_select_data,
@@ -83,7 +86,8 @@ def train_selector(
     epochs: int,
     lr: float,
     device: pt.device,
-) -> None:
+) -> list[float]:
+    """Train the selector only (point estimate, no KL); returns the summed loss of every epoch."""
     # , point_estimate, n_switch_samples, alpha_0, n_features, n_data, KL_reg):
     optimizer = optim.Adam(model.selector_params(), lr=lr)
     training_loss_per_epoch = np.zeros(epochs)
@@ -116,6 +120,7 @@ def train_selector(
         # training_loss_per_epoch[epoch] = running_loss/how_many_samps
         training_loss_per_epoch[epoch] = running_loss
         logger.info("Epoch %s Loss %s", epoch, running_loss)
+    return [float(v) for v in training_loss_per_epoch]
 
 
 def local_switch_eval(
@@ -127,6 +132,7 @@ def local_switch_eval(
     device: pt.device,
     use_cuda: bool,
     test_batch_size: int,
+    tie_break: bool = False,
 ) -> list[float]:
     """Post-hoc accuracies for each k in `select_k` (comma-separated); also logged."""
     x_ts, y_ts, ts_selection, _phis = switch_select_data(selector, test_loader, device)
@@ -134,14 +140,18 @@ def local_switch_eval(
 
     if "," in select_k:
         selected_ks = [int(k) for k in select_k.split(",")]
-        for k in selected_ks:
-            logger.info("eval at k = %s", k)
-            x_ts_select = hard_select_data(x_ts, ts_selection, k=k)
-            select_test_loader = make_select_loader(
-                x_ts_select, y_ts, False, test_batch_size, use_cuda
-            )
-            acc = test_posthoc_acc(label_a, label_b, select_test_loader, device)
-            accs.append(acc)
+        accs = posthoc_accuracies(
+            x_ts,
+            y_ts,
+            ts_selection,
+            selected_ks,
+            label_a,
+            label_b,
+            device,
+            use_cuda,
+            test_batch_size,
+            tie_break=tie_break,
+        )
         logger.info("accuracies: %s", accs)
         return accs
     elif select_k == "mode":
@@ -154,6 +164,47 @@ def local_switch_eval(
         return accs
     else:
         raise ValueError
+
+
+def posthoc_accuracies(
+    x: np.ndarray,
+    y: np.ndarray,
+    selection: np.ndarray,
+    ks: list[int],
+    label_a: int,
+    label_b: int,
+    device: pt.device,
+    use_cuda: bool,
+    test_batch_size: int,
+    tie_break: bool = False,
+) -> list[float]:
+    """Accuracy of the stored post-hoc classifier on `x` with only the top k patches kept.
+
+    `tie_break` keeps exactly k patches when patch scores tie (`hard_select_patches`); without it
+    the paper's `hard_select_data` asserts there is no tie, as the paper path always has.
+    """
+    accs: list[float] = []
+    for k in ks:
+        logger.info("eval at k = %s", k)
+        if tie_break:
+            x_select = hard_select_patches(x, selection, k)
+        else:
+            x_select = hard_select_data(x, selection, k=k)
+        select_loader = make_select_loader(x_select, y, False, test_batch_size, use_cuda)
+        accs.append(test_posthoc_acc(label_a, label_b, select_loader, device))
+    return accs
+
+
+PAPER_NETWORK = "mlp-paper"
+
+
+def importance_network_name(name: str) -> str:
+    """argparse type: a candidate name, rejected with the list of names before anything runs."""
+    try:
+        cost(name)  # validates the name without building a model or drawing random numbers
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from e
+    return name
 
 
 def make_parser() -> argparse.ArgumentParser:
@@ -172,6 +223,13 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--seed", type=int, default=5)
     parser.add_argument("--big-classifier", action="store_true", default=True)
     parser.add_argument("--big-selector", action="store_true", default=True)
+    parser.add_argument(
+        "--importance-network",
+        type=importance_network_name,
+        default=PAPER_NETWORK,
+        help=f"importance network (bif.mnist.importance_networks); the default {PAPER_NETWORK} "
+        "is the paper's selector, chosen by --big-selector as before",
+    )
     # parser.add_argument("--freeze-classifier", default=True)
     # parser.add_argument("--patch-selection", default=True)
     return parser
@@ -182,6 +240,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def do_featimp_exp(ar: argparse.Namespace) -> list[float]:
+    cost(ar.importance_network)  # an unknown name fails here, before data or models
     use_cuda = not ar.no_cuda and pt.cuda.is_available()
     device = pt.device("cuda" if use_cuda else "cpu")
     # train_loader, test_loader = load_mnist_data(use_cuda, ar.batch_size, ar.test_batch_size)
@@ -193,9 +252,16 @@ def do_featimp_exp(ar: argparse.Namespace) -> list[float]:
     classifier = (
         BigBinarizedMnistNet().to(device) if ar.big_classifier else BinarizedMnistNet().to(device)
     )
-    selector = (
-        BigMnistPatchSelector().to(device) if ar.big_selector else MnistPatchSelector().to(device)
-    )
+    # created where the paper creates its selector, so the default path draws the same RNG
+    selector: nn.Module
+    if ar.importance_network == PAPER_NETWORK:
+        selector = (
+            BigMnistPatchSelector().to(device)
+            if ar.big_selector
+            else MnistPatchSelector().to(device)
+        )
+    else:
+        selector = build_network(ar.importance_network).to(device)
 
     # classifier.load_state_dict(pt.load(f'models/{ar.dataset}_nn_ep4.pt'))
     train_classifier(
@@ -216,6 +282,7 @@ def do_featimp_exp(ar: argparse.Namespace) -> list[float]:
         device,
         use_cuda,
         ar.test_batch_size,
+        tie_break=ar.importance_network != PAPER_NETWORK,
     )
 
 
