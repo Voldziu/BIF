@@ -21,6 +21,7 @@ bif-train = "bif.train_network:main"
 bif-mnist = "bif.mnist.switch_mnist_featimp:main"
 bif-mnist-posthoc = "bif.mnist.mnist_posthoc_accuracy_eval:main"
 bif-reproduce = "bif.reproduce.cli:main"
+bif-importance-network = "bif.importance_network.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.8.22,<0.9.0"]

@@ -20,7 +20,7 @@ import torch as pt
 import torch.nn as nn
 import torch.nn.functional as nnf
 import torch.optim as optim
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import DataLoader, Dataset, Subset
 
 # from data.tab_dataloader import load_cervical, load_adult, load_credit
 from torchvision import datasets, transforms
@@ -113,6 +113,52 @@ def load_two_label_mnist_data(
     return train_loader, test_loader
 
 
+def load_two_label_mnist_split(
+    use_cuda: bool,
+    batch_size: int,
+    test_batch_size: int,
+    seed: int,
+    val_fraction: float = 0.2,
+    data_path: Path = DATA_DIR,
+    label_a: int = 3,
+    label_b: int = 8,
+) -> tuple[DataLoader[tuple[pt.Tensor, pt.Tensor]], DataLoader[tuple[pt.Tensor, pt.Tensor]]]:
+    """Split the training part of `load_two_label_mnist_data` into train and validation.
+
+    The training part is built as the paper builds it right after `set_seed(seed)`, and the
+    validation indices come from their own generator seeded by `seed`, so the split depends on
+    the seed alone and the global numpy and torch RNG leave this call as they entered it.
+    """
+    if not 0 < val_fraction < 1:
+        raise ValueError(f"val_fraction must lie in (0, 1), got {val_fraction}")
+    kwargs: dict[str, Any] = {"num_workers": 1, "pin_memory": True} if use_cuda else {}
+
+    # BinarizedMnistDataset shuffles with the global numpy RNG: draw that from the seed, then put
+    # the caller's state back so the paper's order of RNG use after this call is unchanged
+    np_state = np.random.get_state()
+    try:
+        np.random.seed(seed)
+        train_data = BinarizedMnistDataset(
+            train=True, label_a=label_a, label_b=label_b, data_path=data_path
+        )
+    finally:
+        np.random.set_state(np_state)
+
+    n = len(train_data)
+    n_val = round(val_fraction * n)
+    perm = np.random.default_rng(seed).permutation(n)
+    val_idx, train_idx = perm[:n_val].tolist(), perm[n_val:].tolist()
+
+    train_loader = DataLoader(
+        Subset(train_data, train_idx), batch_size=batch_size, shuffle=True, **kwargs
+    )
+    val_loader = DataLoader(
+        Subset(train_data, val_idx), batch_size=test_batch_size, shuffle=True, **kwargs
+    )
+    logger.info("Validation split (seed %d): %d train, %d validation", seed, n - n_val, n_val)
+    return train_loader, val_loader
+
+
 def switch_select_data(
     selector: Callable[[pt.Tensor], pt.Tensor],
     loader: DataLoader[tuple[pt.Tensor, pt.Tensor]],
@@ -155,6 +201,52 @@ def hard_select_data(
 
     # make sure no sample has more nonzero entries than allowed in the selection
     assert np.max(np.sum(data_to_select != baseline_val, axis=1)) <= float(effective_k)
+    return data_to_select
+
+
+PATCH = 4  # side of a patch in pixels
+GRID = 7  # patches per image side
+PATCH_PIXELS = PATCH * PATCH
+
+
+def patch_view(pixels: np.ndarray) -> np.ndarray:
+    """n x 49 x 16 view of n x 784 pixels, patches row-major as the selectors duplicate them."""
+    grid = pixels.reshape(-1, GRID, PATCH, GRID, PATCH).transpose(0, 1, 3, 2, 4)
+    return grid.reshape(-1, GRID * GRID, PATCH_PIXELS)
+
+
+def top_k_patch_mask(selection: np.ndarray, k: int) -> np.ndarray:
+    """Boolean n x 49 mask of the k highest-scoring patches; ties go to the lower patch index.
+
+    Where `hard_select_data` keeps no tie at the k-th patch this is exactly the set it keeps;
+    where it would fail its assertion on a tie, this still keeps k patches, so a network that
+    scores patches alike (e.g. a small convolution) can be evaluated at all.
+
+    A patch scores the largest of its 16 values: they are copies of one score, but threaded
+    softplus can leave them 1 ulp apart, and wherever `hard_select_data` passes, every kept
+    patch lies wholly above every dropped one, so the max picks the same set.
+    """
+    selection = np.asarray(selection)
+    if selection.ndim != 2 or selection.shape[1] != GRID * GRID * PATCH_PIXELS:
+        raise ValueError(
+            f"selection must be n x {GRID * GRID * PATCH_PIXELS}, got {selection.shape}"
+        )
+    scores = patch_view(selection).max(axis=2)
+    order = np.argsort(-scores, axis=1, kind="stable")[:, :k]
+    mask = np.zeros(scores.shape, dtype=bool)
+    np.put_along_axis(mask, order, True, axis=1)
+    return mask
+
+
+def hard_select_patches(
+    data: np.ndarray, selection: np.ndarray, k: int, baseline_val: float = 0
+) -> np.ndarray:
+    """`hard_select_data` with the patch tie-break of `top_k_patch_mask` instead of its assertion."""
+    keep = top_k_patch_mask(selection, k)
+    pixels = np.repeat(keep, PATCH_PIXELS, axis=1).reshape(-1, GRID, GRID, PATCH, PATCH)
+    pixels = pixels.transpose(0, 1, 3, 2, 4).reshape(data.shape)
+    data_to_select = np.copy(data)
+    data_to_select[~pixels] = baseline_val
     return data_to_select
 
 

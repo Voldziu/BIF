@@ -119,10 +119,21 @@ Dla każdego k maska n x 49 wybranych łatek na zbiorze testowym trafia do `clas
 
 Oczekiwanie do sprawdzenia: wyciek maleje razem z polem recepcyjnym, bo sieć z małym oknem nie rozpoznaje całej cyfry.
 
+### 8a. Remisy w wyborze łatek
+
+`hard_select_data` z papera zostawia piksele nie mniejsze od (16k)-tej największej wartości i sprawdza asercją, że jest ich dokładnie 16k. Na ścieżce z papera remisu nie ma, ale małe sieci konwolucyjne często dają kilku łatkom dokładnie ten sam wynik (`cnn-local` już po jednej epoce, także przy 10 epokach). Jeden obraz z remisem na granicy przerywa cały przebieg, a niepełna siatka wyklucza kandydata z etapu 2, więc porównanie byłoby stronnicze wobec sieci o małym polu recepcyjnym.
+
+- W eksperymencie (wszyscy kandydaci, także `mlp-paper`) i w `bif-mnist` z nazwaną siecią spoza domyślnej ewaluacja zostawia dokładnie k łatek o największym wyniku; przy remisie wygrywa mniejszy indeks łatki (stabilne sortowanie). Wynik łatki to największa z jej 16 wartości: są kopiami jednej liczby, ale softplus liczony wielowątkowo potrafi je rozsunąć o 1 ulp.
+- Bez remisu na granicy to dokładnie te łatki, które zostawia `hard_select_data`, więc dla `mlp-paper` wyniki się nie zmieniają (test).
+- Wyciek (decyzja 8) liczy się na tych samych łatkach.
+- Ścieżka z papera (domyślny `bif-mnist`, wiersz papera, Tab. 4) dalej używa `hard_select_data` z asercją: zmiana nie dotyka jej wyników.
+
+Alternatywa: zostawić asercję i w raporcie wymienić kandydatów utraconych przez remisy. Odrzucona, bo traciłaby właśnie najtańsze sieci, o które chodzi w eksperymencie.
+
 ### 9. Uruchamianie, zapis i raport
 
 - Nowa komenda `bif-importance-network`: lista kandydatów z kosztem, uruchomienie obu etapów, raport. Przyjmuje wybór kandydatów, liczbę seedów, `--jobs`, `--threads-per-job` i `--force`, jak `bif-reproduce`.
-- Zapis: `outputs/importance-network/results.jsonl`, jeden rekord na (kandydat, learning rate, etap, seed, k), z kosztem, czasem uczenia, wyciekiem i odciskiem środowiska. Używa istniejących funkcji zapisu i wznawiania z `bif.reproduce.store` ze wskazaną ścieżką.
+- Zapis: `outputs/importance-network/results.jsonl`, jeden rekord na (kandydat, learning rate, etap, seed, k), z kosztem, czasem uczenia, wyciekiem i odciskiem środowiska. Używa istniejących funkcji zapisu i wznawiania z `bif.reproduce.store` ze wskazaną ścieżką. Każdy przebieg jest dopisywany zaraz po zakończeniu, także przy `--jobs` > 1: proces roboczy przekazuje rekordy rodzicowi przez kolejkę, więc przerwanie traci tylko przebiegi w toku, a nie całą grupę (seed, etap).
 - Raport: `docs/importance-network/mnist-architecture.md`, generowany z pliku wyników. Tabela kandydatów posortowana po mnożeniach-dodawaniach: koszt, wybrany learning rate, accuracy ± std dla k = 1..5, status, wyciek, czas uczenia; pod nią wiersz papera, referencja i zwycięzca. Do tego wykres accuracy względem kosztu w obu miarach.
 
 Alternatywa: nowe komórki w `bif-reproduce`. Odrzucona: tamten raport porównuje każdą komórkę z wartością papera i liczy bilans reprodukcji, a te wyniki nie mają wartości papera.

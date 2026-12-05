@@ -24,3 +24,5 @@ data/Kaggle_Credit/
 data/covtype/
 
 .DS_Store
+# learning workspace of the teach skill
+.teach/
