@@ -1,0 +1,288 @@
+# import xgboost
+import pickle
+import socket
+
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+
+# if sys.version_info[0] > 2:
+#     import sdgym
+# else:
+from bif.data import sdgym_like as sdgym
+from bif.paths import DATA_DIR
+from bif.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
+# cleaned for publishing
+# import xgboost
+# from autodp import privacy_calibrator
+
+#################################
+
+
+def undersample(
+    raw_input_features: np.ndarray, raw_labels: np.ndarray, undersampled_rate: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """we take a pre-processing step such that the dataset is a bit more balanced"""
+    idx_negative_label = raw_labels == 0
+    idx_positive_label = raw_labels == 1
+
+    pos_samps_input = raw_input_features[idx_positive_label, :]
+    pos_samps_label = raw_labels[idx_positive_label]
+    neg_samps_input = raw_input_features[idx_negative_label, :]
+    neg_samps_label = raw_labels[idx_negative_label]
+
+    # take random 10 percent of the negative labelled data
+    in_keep = np.random.permutation(np.sum(idx_negative_label))
+    under_sampling_rate = undersampled_rate  # 0.4
+    in_keep = in_keep[0 : int(np.sum(idx_negative_label) * under_sampling_rate)]
+
+    neg_samps_input = neg_samps_input[in_keep, :]
+    neg_samps_label = neg_samps_label[in_keep]
+
+    feature_selected = np.concatenate((pos_samps_input, neg_samps_input))
+    label_selected = np.concatenate((pos_samps_label, neg_samps_label))
+
+    return feature_selected, label_selected
+
+
+def load_intrusion() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    seed_number = 0
+
+    logger.info("dataset is intrusion")
+    logger.info("%s", socket.gethostname())
+    data, _categorical_columns, _ordinal_columns = sdgym.load_dataset("intrusion")
+
+    """ some specifics on this dataset """
+
+    """ some changes we make in the type of features for applying to our model """
+    categorical_columns_binary = [6, 11, 13, 20]  # these are binary categorical columns
+    the_rest_columns = list(set(np.arange(data[:, :-1].shape[1])) - set(categorical_columns_binary))
+
+    raw_labels = data[:, -1]
+    raw_input_features = data[:, the_rest_columns + categorical_columns_binary]
+    logger.debug("raw_input_features shape: %s", raw_input_features.shape)
+
+    # we remove the least label
+    non4_tokeep = np.where(raw_labels != 4)[0]
+    raw_labels = raw_labels[non4_tokeep]
+    raw_input_features = raw_input_features[non4_tokeep]
+
+    """ we take a pre-processing step such that the dataset is a bit more balanced """
+    idx_negative_label = (
+        raw_labels == 0
+    )  # this is a dominant one about 80%, which we want to undersample
+    idx_positive_label = raw_labels != 0
+
+    pos_samps_input = raw_input_features[idx_positive_label, :]
+    pos_samps_label = raw_labels[idx_positive_label]
+    neg_samps_input = raw_input_features[idx_negative_label, :]
+    neg_samps_label = raw_labels[idx_negative_label]
+
+    # take random 40% of the negative labelled data
+    in_keep = np.random.permutation(np.sum(idx_negative_label))
+    under_sampling_rate = 0.3  # undersampled_rate#0.3
+    in_keep = in_keep[0 : int(np.sum(idx_negative_label) * under_sampling_rate)]
+
+    neg_samps_input = neg_samps_input[in_keep, :]
+    neg_samps_label = neg_samps_label[in_keep]
+
+    feature_selected = np.concatenate((pos_samps_input, neg_samps_input))
+    label_selected = np.concatenate((pos_samps_label, neg_samps_label))
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        feature_selected,
+        label_selected,
+        train_size=0.80,
+        test_size=0.20,
+        random_state=seed_number,
+    )
+
+    return X_train, y_train, X_test, y_test
+
+
+def load_covtype() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    seed_number = 0
+
+    logger.info("dataset is covtype")
+    logger.info("%s", socket.gethostname())
+    train_data = np.load(DATA_DIR / "covtype" / "train.npy")
+    test_data = np.load(DATA_DIR / "covtype" / "test.npy")
+    # we put them together and make a new train/test split in the following
+    data = np.concatenate((train_data, test_data))
+
+    """ some specifics on this dataset """
+    numerical_columns = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    ordinal_columns: list[int] = []
+    categorical_columns = list(
+        set(np.arange(data.shape[1])) - set(numerical_columns + ordinal_columns)
+    )
+    # Note: in this dataset, the categorical variables are all binary
+
+    logger.debug("data shape is %s", data.shape)
+    logger.debug("indices for numerical columns are %s", numerical_columns)
+    logger.debug("indices for categorical columns are %s", categorical_columns)
+    logger.debug("indices for ordinal columns are %s", ordinal_columns)
+
+    # sorting the data based on the type of features.
+    data = data[:, numerical_columns + ordinal_columns + categorical_columns]
+    # data = data[0:150000, numerical_columns + ordinal_columns + categorical_columns] # for fast testing the results
+
+    inputs = data[:20000, :-1]
+    target = data[:20000, -1]
+
+    ##################3
+
+    raw_labels = target
+    raw_input_features = inputs
+
+    """ we take a pre-processing step such that the dataset is a bit more balanced """
+    idx_negative_label = raw_labels == 1  # 1 and 0 are dominant but 1 has more labels
+    idx_positive_label = raw_labels != 1
+
+    pos_samps_input = raw_input_features[idx_positive_label, :]
+    pos_samps_label = raw_labels[idx_positive_label]
+    neg_samps_input = raw_input_features[idx_negative_label, :]
+    neg_samps_label = raw_labels[idx_negative_label]
+
+    # take random 40% of the negative labelled data
+    in_keep = np.random.permutation(np.sum(idx_negative_label))
+    under_sampling_rate = 0.3  # undersampled_rate  # 0.3
+    in_keep = in_keep[0 : int(np.sum(idx_negative_label) * under_sampling_rate)]
+
+    neg_samps_input = neg_samps_input[in_keep, :]
+    neg_samps_label = neg_samps_label[in_keep]
+
+    feature_selected = np.concatenate((pos_samps_input, neg_samps_input))
+    label_selected = np.concatenate((pos_samps_label, neg_samps_label))
+
+    ###############3
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        feature_selected,
+        label_selected,
+        train_size=0.70,
+        test_size=0.30,
+        random_state=seed_number,
+    )  # 60% training and 40% test
+
+    return X_train, y_train, X_test, y_test
+
+
+def load_credit() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    seed_number = 0
+    np.random.seed(seed_number)
+
+    logger.info("Creditcard fraud detection dataset")  # this is homogeneous
+
+    # if len(credit_path)==0:
+    #     exit()
+
+    data = pd.read_csv(DATA_DIR / "Kaggle_Credit" / "creditcard.csv")
+
+    # if 'kamil' in socket.gethostname():
+    #
+    #     # data = pd.read_csv(
+    #     #     "/home/kamil/Dropbox/Current_research/privacy/DPDR/data/Kaggle_Credit/creditcard.csv")
+    #
+    #
+    # # if 'g0' not in socket.gethostname() and 'p0' not in socket.gethostname():
+    # else:
+    #     # (1) load data
+    #     data = pd.read_csv(
+    #         '/home/kadamczewski/Dropbox_from/Current_research/privacy/DPDR/data/Kaggle_Credit/creditcard.csv')
+
+    #
+    # data = pd.read_csv(credit_path)
+    #     # data = pd.read_csv(
+    #     #    "../data/Kaggle_Credit/creditcard.csv")
+    #
+
+    feature_names = data.iloc[:, 1:30].columns
+    target = data.iloc[:1, 30:].columns
+
+    data_features = data[feature_names]
+    data_target = data[target]
+    logger.debug("data_features shape: %s", data_features.shape)
+
+    """ we take a pre-processing step such that the dataset is a bit more balanced """
+    raw_input_features = data_features.values
+    raw_labels = data_target.values.ravel()
+
+    idx_negative_label = raw_labels == 0
+    idx_positive_label = raw_labels == 1
+
+    pos_samps_input = raw_input_features[idx_positive_label, :]
+    pos_samps_label = raw_labels[idx_positive_label]
+    neg_samps_input = raw_input_features[idx_negative_label, :]
+    neg_samps_label = raw_labels[idx_negative_label]
+
+    # take random 10 percent of the negative labelled data
+    in_keep = np.random.permutation(np.sum(idx_negative_label))
+    under_sampling_rate = 0.01  # undersampled_rate #0.01
+    # under_sampling_rate = 0.3
+    in_keep = in_keep[0 : int(np.sum(idx_negative_label) * under_sampling_rate)]
+
+    neg_samps_input = neg_samps_input[in_keep, :]
+    neg_samps_label = neg_samps_label[in_keep]
+
+    feature_selected = np.concatenate((pos_samps_input, neg_samps_input))
+    label_selected = np.concatenate((pos_samps_label, neg_samps_label))
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        feature_selected,
+        label_selected,
+        train_size=0.80,
+        test_size=0.20,
+        random_state=seed_number,
+    )
+
+    return X_train, y_train, X_test, y_test.squeeze()
+
+
+def load_adult() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    seed_number = 0
+    logger.info("dataset is adult")  # this is heterogenous
+    logger.info("%s", socket.gethostname())
+    # if 'g0' not in socket.gethostname():
+    data, categorical_columns, ordinal_columns = sdgym.load_dataset("adult")
+    # else:
+
+    """ some specifics on this dataset """
+    numerical_columns = list(
+        set(np.arange(data[:, :-1].shape[1])) - set(categorical_columns + ordinal_columns)
+    )
+
+    data = data[:, numerical_columns + ordinal_columns + categorical_columns]
+
+    inputs = data[:, :-1]
+    target = data[:, -1]
+
+    inputs, target = undersample(inputs, target, 0.4)
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        inputs, target, train_size=0.90, test_size=0.10, random_state=seed_number
+    )
+
+    return X_train, y_train, X_test, y_test
+
+
+def load_adult_short() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    seed_number = 0
+    np.random.seed(seed_number)
+
+    # if 'g0' not in socket.gethostname() and 'p0' not in socket.gethostname():
+
+    with open(DATA_DIR / "adult" / "adult.p", "rb") as f:
+        u = pickle._Unpickler(f)
+        u.encoding = "latin1"  # type: ignore[attr-defined]  # typeshed omits _Unpickler.encoding
+        data = u.load()
+        y_tot, x_tot = data
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        x_tot, y_tot, train_size=0.80, test_size=0.20, random_state=0
+    )
+
+    return X_train, y_train, X_test, y_test
