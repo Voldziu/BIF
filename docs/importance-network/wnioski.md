@@ -33,7 +33,7 @@ Oczekiwanie z design.md się potwierdza: wyciek rośnie z polem recepcyjnym. Prz
 
 `mlp-paper` wybiera dla trójek i ósemek prawie rozłączne łatki (9.06 na 10). Najwyższe accuracy ma więc sieć, której sam wybór łatek najmocniej zdradza klasę. Korelacja wycieku i accuracy przy k = 5 po 13 sieciach wynosi 0.61.
 
-Interpretacja (moja, niesprawdzona): accuracy post hoc może nagradzać zakodowanie klasy w położeniu łatek, a nie tylko wskazanie informatywnych pikseli. Jeśli tak, kryterium „nie gorzej niż `mlp-paper`” faworyzuje sieci, które rozpoznają całą cyfrę. Sprawdzenie wymagałoby oceny, w której klasyfikator nie widzi położenia łatek, albo porównania przy wyrównanym wycieku.
+**Sprawdzone po eksperymencie** ([leak-check/wynik.md](leak-check/wynik.md)): hipoteza się potwierdza. Regresja logistyczna, która widzi tylko, które łatki wybrała sieć z papera (bez pikseli), rozpoznaje klasę z accuracy 0.985 przy każdym k, także przy k = 1. Po nałożeniu na obraz łatek wybranych dla obrazu przeciwnej klasy accuracy post hoc spada przy k = 5 do 0.254, czyli klasyfikator przewiduje klasę dawcy. Accuracy post hoc mierzy więc głównie to, jak dobrze sieć ważności sama klasyfikuje cyfrę. Kryterium „nie gorzej niż `mlp-paper`” nie nadaje się do oceny jakości wyjaśnień, a brak zwycięzcy nie znaczy, że mniejsze sieci gorzej wskazują ważne łatki.
 
 ## Zastrzeżenia do liczb
 
@@ -46,5 +46,6 @@ Interpretacja (moja, niesprawdzona): accuracy post hoc może nagradzać zakodowa
 ## Co z tego wynika dla dalszych zmian
 
 1. Zmiana o rozmiarze łatki: tylko `mlp-paper`, zgodnie z design.md.
-2. Przed wnioskiem „mała sieć nie wystarcza” warto sprawdzić dwie rzeczy, które ten eksperyment zostawia otwarte: rozdzielenie głębokości od BatchNorm oraz to, ile accuracy `mlp-paper` pochodzi z wycieku.
-3. Sieci konwolucyjne potrzebują niższych learning rate niż siatka albo zabezpieczenia normalizacji przed dzieleniem przez zero.
+2. Potrzebna jest miara jakości wyjaśnień odporna na wyciek; dopiero z nią pytanie o mniejszą sieć da się rozstrzygnąć. Do tego czasu wniosek „mała sieć nie wystarcza” jest nieuprawniony.
+3. Rozdzielenie głębokości od BatchNorm pozostaje otwarte.
+4. Sieci konwolucyjne potrzebują niższych learning rate niż siatka albo zabezpieczenia normalizacji przed dzieleniem przez zero.

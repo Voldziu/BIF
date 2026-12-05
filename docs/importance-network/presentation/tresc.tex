@@ -342,7 +342,7 @@
 \end{frame}
 
 % ---------------------------------------------------------------------------
-\begin{frame}{Wyciek etykiety: najlepsza sieć najmocniej zdradza klasę}
+\begin{frame}{Wyciek etykiety: accuracy post hoc da się odczytać z samych łatek}
   \begin{columns}[c]
     \begin{column}{0.62\textwidth}
       \includegraphics[width=\textwidth]{figures/leak_k5.pdf}
@@ -353,30 +353,28 @@
         \item \net{mlp-paper}: \textbf{9{,}06 na 10}. Trójki i ósemki dostają prawie rozłączne łatki.
       \end{itemize}
       \vspace{0.4em}
-      \textbf{Hipoteza (niesprawdzona):} accuracy post hoc nagradza zakodowanie klasy w \emph{położeniu} łatek, nie tylko wskazanie ważnych pikseli.
+      \textbf{Sprawdzone:} z samego położenia łatek, bez pikseli, klasę da się odczytać z accuracy \textbf{0{,}985}. Z łatkami od obrazu przeciwnej klasy accuracy post hoc spada do \textbf{0{,}254}.
     \end{column}
   \end{columns}
   \note{
     To jest moim zdaniem najważniejszy slajd.
 
-    Na osi poziomej jest wyciek etykiety dla k równego 5. Zero znaczy, że trójki i ósemki dostają te same
-    łatki. Dziesięć znaczy, że zupełnie różne.
+    Na osi poziomej jest wyciek etykiety dla k równego 5: zero znaczy, że trójki i ósemki dostają te same
+    łatki, dziesięć, że zupełnie różne. Wyciek rośnie z polem recepcyjnym: cnn-local 3,5, cnn-wide 4,9,
+    wąskie MLP około 7. A sieć z papera ma 9,06 na 10 i to ona ma najwyższe accuracy.
 
-    Oczekiwanie z projektu się potwierdziło: wyciek rośnie z polem recepcyjnym. cnn-local ma 3,5, cnn-neigh
-    3,9, cnn-wide 4,9, wąskie MLP od 6,4 do 7,2. Sieć, która widzi mały fragment, nie rozpoznaje całej cyfry,
-    więc nie może dopasować wyboru do klasy.
+    Sprawdziłem to osobnym testem. Uczę regresję logistyczną, która widzi tylko, które z 49 łatek sieć
+    wybrała. Nie widzi żadnego piksela. Dla sieci z papera rozpoznaje klasę z accuracy 0,985, przy każdym k,
+    nawet gdy wybrana jest jedna łatka. Czyli sieć ważności sama jest klasyfikatorem trójek i ósemek i
+    zapisuje odpowiedź w położeniu łatek.
 
-    A sieć z papera ma 9,06 na 10. Czyli dla trójek i ósemek wybiera prawie rozłączne zestawy łatek. I to
-    ona ma najwyższe accuracy.
+    Drugi test: obraz zachowuje swoje piksele, ale dostaje łatki wybrane dla obrazu przeciwnej klasy.
+    Accuracy post hoc spada do 0,254. W trzech przypadkach na cztery klasyfikator przewiduje klasę dawcy
+    łatek, a nie klasę obrazu, który widzi.
 
-    Moja interpretacja, której jeszcze nie sprawdziłem: miara accuracy post hoc może nagradzać to, że sieć
-    sama rozpoznaje cyfrę i koduje odpowiedź w położeniu łatek. Klasyfikator post hoc widzi wtedy nie tylko
-    piksele, ale też to, gdzie są. Jeśli tak, to kryterium ,,nie gorzej niż sieć z papera'' premiuje sieci,
-    które widzą cały obraz, niezależnie od tego, czy lepiej wyjaśniają.
-
-    Uczciwie: korelacja wycieku z accuracy po trzynastu sieciach to 0,61, czyli umiarkowana, i to jest
-    korelacja, nie dowód. Żeby to rozstrzygnąć, potrzebna jest ocena, w której klasyfikator nie widzi
-    położenia łatek, albo porównanie przy wyrównanym wycieku.
+    Wniosek: accuracy post hoc mierzy głównie to, jak dobrze sieć ważności sama klasyfikuje, a nie jak
+    dobrze wskazuje ważne piksele. To dotyczy wszystkich sieci per instancja, nie tylko tej z papera.
+    Zastrzeżenie: sprawdziłem to tylko dla BIF na tym zadaniu.
   }
 \end{frame}
 
@@ -454,7 +452,7 @@
     \item[\color{bad}$\times$] \textbf{Rozbieżność uczenia.} 4 z 10 przebiegów dwóch sieci \net{-half} kończy się NaN.
     \item[\color{bad}$\times$] \textbf{Za wąska siatka learning rate.} 8 z 12 kandydatów wybrało wartość skrajną.
     \item[\color{bad}$\times$] \textbf{Głębokość i BatchNorm zmieniają się razem.} Nie wiadomo, co daje przewagę sieci z papera.
-    \item[\color{bad}$\times$] \textbf{Kryterium może mierzyć wyciek.} Jeśli tak, ,,nie gorzej niż \net{mlp-paper}'' jest złym celem.
+    \item[\color{bad}$\times$] \textbf{Kryterium mierzy wyciek.} Accuracy post hoc da się odczytać z samego położenia łatek, więc ,,nie gorzej niż \net{mlp-paper}'' było złym celem.
     \item[\color{bad}$\times$] \textbf{Remisy.} Ocena z papera przerywa się, gdy dwie łatki mają ten sam wynik; musiałem dodać regułę rozstrzygania poza pierwotnym projektem.
   \end{itemize}
   \note{
@@ -469,8 +467,8 @@
     Głębokość i BatchNorm zmieniają się razem, więc nie umiem powiedzieć, co daje przewagę sieci z papera.
     Brakuje kandydata z dwiema warstwami bez BatchNorm albo z jedną warstwą z BatchNorm.
 
-    Kryterium. Jeśli accuracy post hoc częściowo mierzy wyciek, to wymaganie ,,nie gorzej niż sieć z papera''
-    jest złym celem i wniosek ,,mała sieć nie wystarcza'' byłby przedwczesny.
+    Kryterium. Skoro accuracy post hoc mierzy głównie wyciek, to wymaganie ,,nie gorzej niż sieć z papera''
+    było złym celem, a wniosek ,,mała sieć nie wystarcza'' jest nieuprawniony.
 
     I remisy. Ocena z papera zakłada, że żadne dwie łatki nie mają tego samego wyniku, i sprawdza to asercją.
     Małe sieci konwolucyjne dają remisy często, głównie na pustych łatkach. Bez zmiany cnn-local w ogóle nie
@@ -483,7 +481,7 @@
 \begin{frame}{Wnioski i co dalej}
   \textbf{Wnioski}
   \begin{enumerate}
-    \item Według przyjętego kryterium sieci z papera nie da się zastąpić mniejszą.
+    \item Według przyjętego kryterium sieci z papera nie da się zastąpić mniejszą, ale to kryterium mierzy wyciek.
     \item Sama liczba parametrów nie decyduje o jakości: 30 i 300 neuronów dają to samo.
     \item Sieci konwolucyjne są oszczędne w parametrach i stabilne, ale nie tańsze w obliczeniach.
     \item Im większe pole recepcyjne, tym bardziej wybór łatek zależy od klasy.
@@ -493,13 +491,14 @@
   \begin{itemize}
     \item Rozmiar łatki 1..7 z siecią z papera (zaplanowana następna zmiana).
     \item Dwa brakujące kandydaty: rozdzielić głębokość od BatchNorm.
-    \item Ocena odporna na wyciek: ile accuracy \net{mlp-paper} pochodzi z położenia łatek?
+    \item Miara jakości wyjaśnień odporna na wyciek; dopiero z nią wracam do pytania o mniejszą sieć.
     \item Niższe learning rate i zabezpieczenie normalizacji dla sieci konwolucyjnych.
   \end{itemize}
   \note{
     Na koniec cztery wnioski.
 
     Jeden: według przyjętego kryterium sieci z papera nie da się zastąpić żadną z dwunastu mniejszych.
+    Ale test wycieku pokazał, że to kryterium mierzy głównie, jak dobrze sieć sama klasyfikuje.
 
     Dwa: sama liczba parametrów nie decyduje. Trzydzieści i trzysta neuronów dają to samo.
 
@@ -513,8 +512,8 @@
 
     Ale chciałbym zapytać Pana Promotora o zdanie w sprawie trzech dodatkowych kroków. Pierwszy to dwa
     brakujące kandydaty, żeby rozdzielić głębokość od BatchNorm. To jest tanie, kilka minut obliczeń.
-    Drugi to ocena odporna na wyciek. To jest większa praca, ale może zmienić interpretację Tabeli 4
-    z papera, nie tylko mojego eksperymentu. Trzeci to niższe learning rate dla sieci konwolucyjnych.
+    Drugi to miara jakości wyjaśnień odporna na wyciek. To jest większa praca, ale dotyczy też
+    interpretacji Tabeli 4 z papera, nie tylko mojego eksperymentu. Trzeci to niższe learning rate dla sieci konwolucyjnych.
 
     Dziękuję, chętnie odpowiem na pytania.
   }
