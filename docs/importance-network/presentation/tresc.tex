@@ -89,8 +89,8 @@
     Sieć ważności uczy się tak, żeby g dalej poprawnie klasyfikował. To jest point estimate, bez członu KL.
 
     Ocena jest osobna. Zostawiamy k łatek o najwyższym wyniku, resztę zerujemy i sprawdzamy, czy inny,
-    niezależny klasyfikator, nazywany post hoc, nadal rozpoznaje cyfrę. Im wyższe accuracy przy małym k,
-    tym lepiej sieć wskazała to, co ważne. To jest Tabela 4 w paperze i ją mam odtworzoną: pięć na pięć
+    niezależny klasyfikator, nazywany post hoc, nadal rozpoznaje cyfrę. Paper czyta to tak: im wyższe
+    accuracy przy małym k, tym lepiej sieć wskazała to, co ważne. Na slajdzie 9 pokażę, że to nie jest takie proste. To jest Tabela 4 w paperze i ją mam odtworzoną: pięć na pięć
     komórek zgodnych na pięciu seedach.
   }
 \end{frame}
@@ -127,7 +127,8 @@
   \end{columns}
   \note{
     Skąd pomysł. Sieć ważności z papera to MLP 784, 300, 300, 49 z BatchNorm. Ma 341 tysięcy parametrów.
-    Wyjaśniany model g ma 327 tysięcy. Czyli wyjaśnienie jest większe niż to, co wyjaśnia.
+    Wyjaśniany model g ma 327 tysięcy, z czego 1200 to parametry BatchNorm, których kod nie używa.
+    Czyli wyjaśnienie jest większe niż to, co wyjaśnia.
 
     W paperze nie ma żadnego uzasadnienia tego rozmiaru i nikt nie sprawdził, ile z tej pojemności jest
     potrzebne. Do tego MLP nie zna geometrii obrazu. Dla niego piksele to pozycje na liście, więc tego, jak
@@ -290,7 +291,7 @@
       \begin{itemize}
         \item Żaden z 12 kandydatów nie spełnia kryterium dla $k \ge 2$.
         \item Najlepsi tracą do referencji około \textbf{6--7 p.p.}
-        \item Dla $k = 1$ mieszczą się prawie wszyscy, ale tolerancja wynosi tam aż 0{,}070.
+        \item Dla $k = 1$ mieści się 7 z 12, ale tolerancja wynosi tam aż 0{,}070.
       \end{itemize}
       \vspace{0.4em}
       {\small\color{muted}Następna zmiana (rozmiar łatki) używa sieci z papera.}
@@ -306,7 +307,7 @@
     Najlepsi kandydaci, czyli mlp-30 i cnn-wide, mają 0,904. Brakuje im prawie siedmiu punktów procentowych,
     a tolerancja wynosi tu trzy.
 
-    Dla k równego 1 mieszczą się prawie wszyscy, ale to nie jest sukces. Sama referencja ma tam duży rozrzut,
+    Dla k równego 1 mieści się siedmiu z dwunastu, ale to nie jest sukces. Sama referencja ma tam duży rozrzut,
     sigma 0,035, więc tolerancja wynosi aż siedem punktów. Dla k od 2 do 5 nie mieści się nikt. Przy k
     równym 5 najlepsi mają 0,926 wobec 0,985, a tolerancja to jeden punkt.
 
@@ -388,7 +389,7 @@
       \begin{itemize}
         \item \net{cnn-wide-half} i \net{cnn-neigh-half}: przy lr 0{,}01 strata dochodzi do NaN w \textbf{4 z 10} przebiegów.
         \item Walidacja na 2 seedach tego nie wychwyciła.
-        \item \net{cnn-wide} i \net{cnn-local}: najmniejszy rozrzut między seedami.
+        \item \net{cnn-wide} i \net{cnn-local}: najmniejszy rozrzut między seedami wśród kandydatów.
       \end{itemize}
     \end{column}
   \end{columns}
@@ -418,7 +419,7 @@
   \begin{itemize}\setlength{\itemsep}{0.55em}
     \item[\color{good}$\checkmark$] \textbf{Wyniki papera nietknięte.} Tab. 4 bit w bit ta sama: 25 z 25 wartości. Wiersz papera w nowym eksperymencie też.
     \item[\color{good}$\checkmark$] \textbf{Uczciwe porównanie.} Ten sam model $g$ dla wszystkich, wynik kandydata nie zależy od kolejności uruchomienia, zbiór testowy poza strojeniem.
-    \item[\color{good}$\checkmark$] \textbf{Hipoteza o wycieku potwierdzona.} Wyciek rośnie z polem recepcyjnym, monotonicznie.
+    \item[\color{good}$\checkmark$] \textbf{Obie hipotezy o wycieku potwierdzone.} Wyciek rośnie z polem recepcyjnym (sieci pełnej szerokości), a accuracy post hoc da się odczytać z samych łatek.
     \item[\color{good}$\checkmark$] \textbf{Koszt niezależny od maszyny.} Parametry i mnożenia-dodawania liczone analitycznie i sprawdzone testem dla 13 sieci.
     \item[\color{good}$\checkmark$] \textbf{Powtarzalność.} Jedna komenda, wznawianie po przerwaniu, raport generowany z pliku wyników. 10,5 minuty.
     \item[\color{good}$\checkmark$] \textbf{Znalezione trzy problemy w kodzie papera}, opisane, nie naprawione po cichu.
@@ -434,7 +435,8 @@
     od tego, kto był liczony przed nim. Zbiór testowy nie brał udziału w wyborze learning rate. To
     sprawdzał osobny przegląd kodu.
 
-    Po trzecie, hipoteza o wycieku się potwierdziła. To jest wynik pozytywny mimo braku zwycięzcy.
+    Po trzecie, potwierdziły się obie hipotezy o wycieku: rośnie z polem recepcyjnym, co widać dla sieci
+    pełnej szerokości, i tłumaczy accuracy post hoc. To jest wynik pozytywny mimo braku zwycięzcy.
 
     Po czwarte, koszt nie zależy od maszyny i jest sprawdzony testem.
 
@@ -471,7 +473,7 @@
     było złym celem, a wniosek ,,mała sieć nie wystarcza'' jest nieuprawniony.
 
     I remisy. Ocena z papera zakłada, że żadne dwie łatki nie mają tego samego wyniku, i sprawdza to asercją.
-    Małe sieci konwolucyjne dają remisy często, głównie na pustych łatkach. Bez zmiany cnn-local w ogóle nie
+    Małe sieci konwolucyjne dają remisy często, na przykład na pustych łatkach. Bez zmiany cnn-local w ogóle nie
     dałoby się policzyć. Dodałem regułę: zostaje dokładnie k łatek, przy remisie ta o mniejszym indeksie.
     Ścieżka z papera została bez zmian. Ale to jest decyzja dodana w trakcie, poza pierwotnym projektem.
   }
@@ -482,7 +484,7 @@
   \textbf{Wnioski}
   \begin{enumerate}
     \item Według przyjętego kryterium sieci z papera nie da się zastąpić mniejszą, ale to kryterium mierzy wyciek.
-    \item Sama liczba parametrów nie decyduje o jakości: 30 i 300 neuronów dają to samo.
+    \item Sama liczba parametrów nie decyduje o accuracy post hoc: 30 i 300 neuronów dają to samo.
     \item Sieci konwolucyjne są oszczędne w parametrach i stabilne, ale nie tańsze w obliczeniach.
     \item Im większe pole recepcyjne, tym bardziej wybór łatek zależy od klasy.
   \end{enumerate}

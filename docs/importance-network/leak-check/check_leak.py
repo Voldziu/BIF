@@ -1,6 +1,6 @@
 """Does post-hoc accuracy reward putting the class into the POSITION of the chosen patches?
 
-Three tests per (importance network, seed, k), on the networks and learning rates of the
+Four tests per (importance network, seed, k), on the networks and learning rates of the
 architecture experiment (stage 2: full training part, test set):
 
   mask_only   a logistic regression sees only WHICH 49 patches were chosen (no pixels), trained
