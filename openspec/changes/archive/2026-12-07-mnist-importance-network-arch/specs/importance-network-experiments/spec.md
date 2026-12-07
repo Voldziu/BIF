@@ -86,6 +86,17 @@ Zwycięzcą SHALL być kandydat spełniający kryterium jakości z najmniejszą 
 - **WHEN** żaden kandydat poza referencją nie spełnia kryterium
 - **THEN** raport podaje, że zwycięzcy nie ma
 
+### Requirement: Remisy w wyborze łatek
+Ewaluacja kandydatów eksperymentu architektury oraz `bif-mnist` z siecią ważności inną niż domyślna SHALL zostawiać dokładnie k łatek o największym wyniku; przy równych wynikach MUST wygrywać łatka o mniejszym indeksie. Gdy na granicy k-tej łatki nie ma remisu, wybrane łatki MUST być te same, które zostawia ewaluacja z papera. Domyślna ścieżka `bif-mnist` i wiersz papera MUST nadal używać ewaluacji z papera bez zmian. Wyciek etykiety MUST być liczony na tych samych łatkach co accuracy.
+
+#### Scenario: Remis na granicy
+- **WHEN** dwie łatki mają ten sam wynik, a tylko jedna mieści się w k
+- **THEN** zostaje dokładnie k łatek, w tym ta z remisujących o mniejszym indeksie, i przebieg kończy się bez błędu
+
+#### Scenario: Brak remisu
+- **WHEN** żadne dwie łatki na granicy k-tej nie mają równego wyniku
+- **THEN** wybrane łatki są identyczne z tymi, które zostawia ewaluacja z papera
+
 ### Requirement: Wyciek etykiety diagnostycznie
 Dla każdego kandydata i każdego k = 1..5 SHALL być liczona różnica w wyborze łatek między klasami na zbiorze testowym: suma po łatkach wartości bezwzględnej różnicy częstości wyboru łatki w obu klasach. Wartość MUST być w raporcie i MUST NOT wpływać na kryterium jakości ani wybór zwycięzcy.
 
