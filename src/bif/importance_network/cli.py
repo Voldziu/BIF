@@ -2,14 +2,18 @@
 
 Stage 1 tunes the learning rate of every candidate on the validation split, stage 2 runs the
 chosen one on the test set, next to the untuned paper row; `--report` writes the report.
+`--robust` scores the same stage-2 networks with the leak-robust measures instead
+(`bif.importance_network.robust`), into a file and a report of their own.
 """
 
 import argparse
 import sys
 from pathlib import Path
 
-from bif.importance_network import runner
+from bif.importance_network import robust, robust_report, runner
+from bif.importance_network.measures import EVALUATOR_EPOCHS
 from bif.importance_network.report import REPORT_FILE, write_report
+from bif.importance_network.robust import ROBUST_FILE
 from bif.importance_network.runner import RESULTS_FILE, STAGES, Training
 from bif.importance_network.specs import TEST_SEEDS, VAL_SEEDS, Stage
 from bif.mnist.importance_networks import CANDIDATES, cost
@@ -84,7 +88,27 @@ def make_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="rerun runs already in the results")
     p.add_argument("--report", action="store_true", help="write the report from the results")
     p.add_argument("--results", type=Path, default=RESULTS_FILE)
-    p.add_argument("--report-path", type=Path, default=REPORT_FILE)
+    p.add_argument(
+        "--report-path",
+        type=Path,
+        default=None,
+        help=f"default {REPORT_FILE.name}, with --robust {robust_report.REPORT_FILE.name} "
+        "(both in docs/importance-network)",
+    )
+    p.add_argument(
+        "--robust",
+        action="store_true",
+        help="score the stage-2 networks with content sufficiency and faithfulness to g "
+        "(the learning rates come from --results, which is only read)",
+    )
+    p.add_argument("--robust-results", type=Path, default=ROBUST_FILE)
+    p.add_argument(
+        "--evaluator-epochs",
+        type=positive_int,
+        default=EVALUATOR_EPOCHS,
+        help="epochs of the evaluator classifier of --robust; smoke runs only, needs "
+        "--robust-results other than the default",
+    )
     p.add_argument(
         "--classifier-epochs",
         type=positive_int,
@@ -123,6 +147,11 @@ def _main(p: argparse.ArgumentParser, a: argparse.Namespace) -> None:
         list_candidates()
         return
     training = Training(a.classifier_epochs, a.switch_epochs)
+    if a.robust:
+        _robust(p, a, training)
+        return
+    if a.evaluator_epochs != EVALUATOR_EPOCHS:
+        p.error("--evaluator-epochs needs --robust")
     if training != Training() and a.results.resolve() == RESULTS_FILE.resolve():
         # the run key does not hold the epochs, so short runs would pass for real ones
         p.error("--classifier-epochs/--switch-epochs need a --results file of their own")
@@ -141,11 +170,46 @@ def _main(p: argparse.ArgumentParser, a: argparse.Namespace) -> None:
             training=training,
         )
     if a.report:
-        write_report(read_records(a.results), a.report_path)
-        logger.info("report written to %s", a.report_path)
+        path = a.report_path or REPORT_FILE
+        write_report(read_records(a.results), path)
+        logger.info("report written to %s", path)
+    _fail(errors)
+
+
+def _fail(errors: list[str]) -> None:
     if errors:
         logger.warning("%d runs failed:\n%s", len(errors), "\n".join(errors))
         sys.exit(1)
+
+
+def _robust(p: argparse.ArgumentParser, a: argparse.Namespace, training: Training) -> None:
+    """`--robust`: one process, the seeds one after another; --stages and --jobs do not apply."""
+    if a.stages is not None or a.jobs is not None:
+        p.error("--robust runs in one process on the test set: no --stages or --jobs")
+    smoke = training != Training() or a.evaluator_epochs != EVALUATOR_EPOCHS
+    if smoke and a.robust_results.resolve() == ROBUST_FILE.resolve():
+        p.error(
+            "--classifier-epochs/--switch-epochs/--evaluator-epochs need a --robust-results "
+            "file of their own"
+        )
+    errors: list[str] = []
+    if a.candidates is not None or not a.report:
+        errors = robust.run_robust(
+            a.candidates or list(CANDIDATES),
+            seeds=list(range(a.seeds)),
+            threads=a.threads_per_job,
+            results=a.results,
+            robust=a.robust_results,
+            force=a.force,
+            training=training,
+            evaluator_epochs=a.evaluator_epochs,
+        )
+    if a.report:
+        path = a.report_path or robust_report.REPORT_FILE
+        records = read_records(a.results) + read_records(a.robust_results)
+        robust_report.write_report(records, path)
+        logger.info("report written to %s", path)
+    _fail(errors)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ architecture experiment (stage 2: full training part, test set):
 
 Run: uv run python docs/importance-network/leak-check/check_leak.py
 Writes outputs/importance-network/leak_check.json (one record per network, seed, k).
+The donors, the mask probe and `pixel_mask` now live in `bif.importance_network.measures`.
 """
 
 import copy
@@ -22,10 +23,10 @@ from typing import Any
 
 import numpy as np
 import torch as pt
-from sklearn.linear_model import LogisticRegression
 from torch.utils.data import DataLoader
 
 from bif.importance_network.core import CANDIDATE_SEED_OFFSET, KS, train_shared_g
+from bif.importance_network.measures import donors, mask_probe, pixel_mask
 from bif.mnist import switch_mnist_featimp as featimp
 from bif.mnist.importance_networks import build_network
 from bif.mnist.mnist_posthoc_accuracy_eval import BinarizedTestClassifier
@@ -55,29 +56,10 @@ def chosen_lrs() -> dict[str, float]:
     return lrs
 
 
-def pixel_mask(patches: np.ndarray) -> np.ndarray:
-    """n x 784 boolean pixel mask of an n x 49 patch mask (patches row-major, 4x4 each)."""
-    grid = patches.reshape(-1, 7, 7)
-    return np.repeat(np.repeat(grid, 4, axis=1), 4, axis=2).reshape(-1, 784)
-
-
 def posthoc_accuracy(classifier: pt.nn.Module, x: np.ndarray, y: np.ndarray) -> float:
     with pt.no_grad():
         logits = classifier(pt.tensor(x, dtype=pt.float32))
     return float(((logits > 0).numpy() == (y > 0.5)).mean())
-
-
-def donors(y: np.ndarray, same_class: bool, rng: np.random.Generator) -> np.ndarray:
-    """For every image the index of another image of the same (or the opposite) class."""
-    out = np.empty(len(y), dtype=int)
-    for c in (0.0, 1.0):
-        pool = np.flatnonzero((y == c) if same_class else (y != c))
-        idx = np.flatnonzero(y == c)
-        pick = rng.choice(pool, size=len(idx))
-        clash = pick == idx  # never the image itself
-        pick[clash] = pool[(np.searchsorted(pool, pick[clash]) + 1) % len(pool)]
-        out[idx] = pick
-    return out
 
 
 def run(name: str, lr: float, seed: int, shared: Any) -> list[dict[str, Any]]:
@@ -98,7 +80,6 @@ def run(name: str, lr: float, seed: int, shared: Any) -> list[dict[str, Any]]:
     records = []
     for k in KS:
         m_te, m_tr = top_k_patch_mask(sel_te, k), top_k_patch_mask(sel_tr, k)
-        probe = LogisticRegression(max_iter=2000).fit(m_tr, y_tr)
         random_mask = np.zeros_like(m_te)
         for row in random_mask:
             row[rng.choice(49, size=k, replace=False)] = True
@@ -109,7 +90,7 @@ def run(name: str, lr: float, seed: int, shared: Any) -> list[dict[str, Any]]:
                 "seed": seed,
                 "k": k,
                 "own": posthoc_accuracy(posthoc, x_te * pixel_mask(m_te), y_te),
-                "mask_only": float(probe.score(m_te, y_te)),
+                "mask_only": mask_probe(m_tr, y_tr, m_te, y_te),
                 "swap_same": posthoc_accuracy(posthoc, x_te * pixel_mask(m_te[same]), y_te),
                 "swap_opp": posthoc_accuracy(posthoc, x_te * pixel_mask(m_te[opp]), y_te),
                 "random": posthoc_accuracy(posthoc, x_te * pixel_mask(random_mask), y_te),

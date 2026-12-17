@@ -10,6 +10,7 @@ import copy
 import time
 from dataclasses import dataclass
 
+import numpy as np
 import torch as pt
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -103,8 +104,24 @@ def train_shared_g(
     )
 
 
-def run_candidate(shared: SharedG, name: str, lr: float) -> CandidateResult:
-    """Train candidate `name` on a copy of the shared g; accuracy and leak for k = 1..5."""
+@dataclass
+class TrainedCandidate:
+    """A trained importance network and its patch scores on the evaluation part."""
+
+    selector: nn.Module
+    x: np.ndarray  # evaluation images, in the order the evaluation loader gave them
+    y: np.ndarray
+    selection: np.ndarray  # n x 784 scores, as `switch_select_data` returns them
+    train_seconds: float
+    epoch_losses: list[float]
+
+
+def train_candidate(shared: SharedG, name: str, lr: float) -> TrainedCandidate:
+    """Train candidate `name` on a copy of the shared g and score the evaluation part.
+
+    `run_candidate` and the robust evaluation both start here, so they see the same network,
+    the same order of evaluation images and the same patch scores.
+    """
     cost(name)  # an unknown name fails here, before anything is trained
     classifier = copy.deepcopy(shared.classifier)
     set_seed(shared.seed + CANDIDATE_SEED_OFFSET)
@@ -118,10 +135,15 @@ def run_candidate(shared: SharedG, name: str, lr: float) -> CandidateResult:
     train_seconds = time.perf_counter() - start
 
     x, y, selection, _phis = switch_select_data(selector, shared.eval_loader, _DEVICE)
+    return TrainedCandidate(selector, x, y, selection, train_seconds, epoch_losses)
+
+
+def candidate_posthoc(shared: SharedG, trained: TrainedCandidate) -> dict[int, float]:
+    """Post-hoc accuracy per k on the evaluation part, patches chosen by `top_k_patch_mask`."""
     accs = featimp.posthoc_accuracies(
-        x,
-        y,
-        selection,
+        trained.x,
+        trained.y,
+        trained.selection,
         list(KS),
         shared.label_a,
         shared.label_b,
@@ -130,13 +152,20 @@ def run_candidate(shared: SharedG, name: str, lr: float) -> CandidateResult:
         shared.test_batch_size,
         tie_break=True,  # the same patches as `patch_leak`; equal to the paper's when nothing ties
     )
-    leak = {k: patch_leak(selection, y, k) for k in KS}  # draws no random numbers
-    logger.info("%s lr %s seed %d: accuracies %s", name, lr, shared.seed, accs)
+    return dict(zip(KS, accs, strict=True))
+
+
+def run_candidate(shared: SharedG, name: str, lr: float) -> CandidateResult:
+    """Train candidate `name` on a copy of the shared g; accuracy and leak for k = 1..5."""
+    t = train_candidate(shared, name, lr)
+    accs = candidate_posthoc(shared, t)
+    leak = {k: patch_leak(t.selection, t.y, k) for k in KS}  # draws no random numbers
+    logger.info("%s lr %s seed %d: accuracies %s", name, lr, shared.seed, list(accs.values()))
     return CandidateResult(
-        accuracies=dict(zip(KS, accs, strict=True)),
+        accuracies=accs,
         leak=leak,
-        train_seconds=train_seconds,
-        epoch_losses=epoch_losses,
+        train_seconds=t.train_seconds,
+        epoch_losses=t.epoch_losses,
     )
 
 
