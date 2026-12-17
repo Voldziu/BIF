@@ -27,3 +27,15 @@ _Avoid_: Window, context
 **Label leak**:
 An **Importance network** revealing the class through which features it selects, not through the values of those features.
 _Avoid_: Leakage, class leak
+
+**Evaluator classifier** (klasyfikator oceniający):
+A classifier that sees the pixels of the kept **Patch**es together with which patches were kept, trained on masks drawn independently of the image so that the position of the kept patches tells it nothing about the class.
+_Avoid_: Post-hoc classifier (that one is trained on full images), EVAL-X model
+
+**Content sufficiency** (wystarczalność treści):
+The accuracy of the **Evaluator classifier** against the true label when only the patches an **Importance network** selects are kept, so a **Label leak** cannot raise it.
+_Avoid_: Post-hoc accuracy, eACC
+
+**Faithfulness to g** (wierność względem g):
+How much the frozen model g changes its answer, relative to its own answer on the full image, when the patches an **Importance network** selects are removed.
+_Avoid_: Deletion accuracy, ROAR

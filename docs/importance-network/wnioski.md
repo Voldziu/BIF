@@ -1,6 +1,6 @@
 # Wnioski: architektura sieci ważności na MNIST 3 vs 8
 
-Plik pisany ręcznie; `bif-importance-network --report` go nie nadpisuje. Liczby pochodzą z [mnist-architecture.md](mnist-architecture.md) i z `outputs/importance-network/results.jsonl` (740 rekordów, przebieg z 2026-12-05, M5 Pro, 2 wątki, 10,5 minuty seryjnie).
+Plik pisany ręcznie; `bif-importance-network --report` ani `--robust --report` go nie nadpisują. Liczby pochodzą z [mnist-architecture.md](mnist-architecture.md) i z `outputs/importance-network/results.jsonl` (740 rekordów, przebieg z 2026-12-05, M5 Pro, 2 wątki, 10,5 minuty seryjnie).
 
 ## Wynik
 
@@ -43,9 +43,25 @@ Oczekiwanie z design.md się potwierdza: wyciek rośnie z polem recepcyjnym. Prz
 - **Remisy.** Ewaluacja kandydatów zostawia dokładnie k łatek i przy remisie bierze łatkę o mniejszym indeksie (design.md, decyzja 8a). Bez tego `cnn-local` w ogóle nie dałoby się policzyć.
 - **BatchNorm `mlp-paper` przy ewaluacji działa w trybie uczenia** (kod z papera, opisane w `REFACTOR_PROBLEMS.md`). Wyniki `mlp-paper` zależą przez to od składu batchy ewaluacyjnych; pozostałe sieci BatchNorm nie mają.
 
+## Odporna ocena
+
+Te same 65 sieci ważności (13 kandydatów, seedy 0..4) ocenione dwiema miarami, których wyciek nie podnosi; liczby z [mnist-robust-eval.md](mnist-robust-eval.md) (przebieg z 2026-12-17, M5 Pro, 2 wątki). Accuracy post hoc policzone przy okazji zgadza się bit w bit z etapem 2 we wszystkich 325 wartościach, więc to na pewno te same sieci i te same łatki.
+
+**Czy nowa miara jest odporna.** Tak, według testu zamiany. Po podstawieniu łatek wybranych dla obrazu przeciwnej klasy wystarczalność treści `mlp-paper` przy k = 5 wynosi 0.913 (własne łatki: 0.935), podczas gdy accuracy post hoc spadało w tym teście do 0.254. Klasyfikator oceniający idzie więc za pikselami, nie za położeniem łatek. Koder etykiety, którego łatki zależą wyłącznie od klasy, ma wystarczalność treści 0.620 – 0.824 dla k = 1..5, czyli tyle co losowe łatki (0.628 – 0.831). Ten test nie pokazuje jednak różnicy między miarami: koder dostaje też w starej mierze tylko 0.50 – 0.51, bo klasyfikator post hoc nie zna jego sztucznego kodu (parzyste i nieparzyste łatki). Stara miara ulega wyciekowi wtedy, gdy położenie łatek pokrywa się z tym, co ten klasyfikator nauczył się rozpoznawać na pełnych obrazach, a to robi `mlp-paper`. Dwa klasyfikatory oceniające (seed 0 i 1) różnią się co najwyżej o 0.018.
+
+**Wystarczalność treści przestaje faworyzować `mlp-paper`.** Wszystkie sieci per instancja mieszczą się przy k = 5 między 0.934 a 0.954 (poza dwiema sieciami `-half` z przebiegami NaN). `mlp-paper` ma 0.883 / 0.903 / 0.916 / 0.928 / 0.935 dla k = 1..5, a w accuracy post hoc 0.805 / 0.941 / 0.972 / 0.981 / 0.985. Kryterium spełnia 7 z 12 kandydatów, w tym `mlp-10` (8 330 mnożeń-dodawań, 41 razy mniej niż `mlp-paper`). `cnn-local`, `cnn-local-half` i `mlp-3` odpadają tylko przy k = 1. Najlepszy jest `global`, czyli ten sam zestaw łatek dla każdego obrazu: 0.928 przy k = 1 i 0.972 przy k = 5, status LEPSZE dla każdego k. W 3 vs 8 obszar, który odróżnia cyfry, jest prawie ten sam na każdym obrazie, więc dopasowanie łatek do obrazu nie daje w tej mierze nic ponad dobrze wybrany stały zestaw.
+
+**Wierność względem g dalej faworyzuje `mlp-paper`.** Po usunięciu jego łatek g traci średnio 0.280 / 0.384 / 0.446 / 0.497 pewności dla k = 2..5, a zmienia klasę w 29 – 50% obrazów. Losowe łatki z tuszem dają 0.025 – 0.074. Drugi jest `mlp-300` (0.209 / 0.295 / 0.341 / 0.391), który mieści się w tolerancji tylko przy k = 1, 4 i 5. Żaden kandydat nie spełnia tego kryterium. `global` daje 0.289 przy k = 5, mniej niż MLP z 10 – 300 neuronami (0.319 – 0.391). Najsłabsze, nie licząc sieci `-half` z przebiegami NaN, są sieci konwolucyjne z małym polem recepcyjnym (`cnn-local-half`: 0.190, `cnn-local`: 0.222).
+
+**Ranking względem accuracy post hoc.** Stara miara dawała `mlp-paper` wyraźne pierwsze miejsce dla k ≥ 2. W wystarczalności treści pierwsze miejsce zajmuje `global`, a sieci per instancja (bez sieci `-half` z przebiegami NaN) różnią się dla k ≥ 2 o około 0.02. W wierności względem g `mlp-paper` zostaje pierwszy, a dalej idą MLP w kolejności szerokości. Miary mówią więc o różnych rzeczach: łatki `mlp-paper` nie niosą więcej informacji o klasie niż łatki mniejszych sieci, ale lepiej trafiają w piksele, z których korzysta g.
+
+**Zwycięzcy odpornego nie ma.** Siedmiu kandydatów spełnia kryterium wystarczalności treści, żaden nie spełnia kryterium spadku pewności g.
+
+Zastrzeżenia: learning rate wszystkich kandydatów wybrano starą miarą (otwarte, poza zakresem tej zmiany); obraz z usuniętymi łatkami jest dla g spoza rozkładu uczenia; wynik dotyczy jednego zadania (3 vs 8) i łatek 4x4.
+
 ## Co z tego wynika dla dalszych zmian
 
 1. Zmiana o rozmiarze łatki: tylko `mlp-paper`, zgodnie z design.md.
-2. Potrzebna jest miara jakości wyjaśnień odporna na wyciek; dopiero z nią pytanie o mniejszą sieć da się rozstrzygnąć. Do tego czasu wniosek „mała sieć nie wystarcza” jest nieuprawniony.
+2. Miary odporne na wyciek są ([mnist-robust-eval.md](mnist-robust-eval.md)) i dają odpowiedź zależną od pytania. Jeśli wyjaśnienie ma wskazać łatki niosące informację o klasie, wystarcza `mlp-10`, a stały zestaw łatek (`global`) jest jeszcze lepszy. Jeśli ma wskazać łatki, z których korzysta g, żadna mniejsza sieć nie dorównuje `mlp-paper`. Wniosek „mała sieć nie wystarcza” jest więc uprawniony tylko w tym drugim sensie. Zmiana o rozmiarze łatki powinna raportować obie miary z poziomami odniesienia; główną jest wierność względem g, bo BIF ma wyjaśniać g.
 3. Rozdzielenie głębokości od BatchNorm pozostaje otwarte.
 4. Sieci konwolucyjne potrzebują niższych learning rate niż siatka albo zabezpieczenia normalizacji przed dzieleniem przez zero.

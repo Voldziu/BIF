@@ -268,6 +268,42 @@ uv run bif-importance-network --candidates mlp-3 --seeds 1 --stages val,test \
   k = 1..5, status against the tuned `mlp-paper`, label leak, training time, the paper row and
   the winner (the cheapest candidate meeting the criterion).
 
+#### Robust evaluation (`--robust`)
+
+Post-hoc accuracy rewards an importance network that encodes the class in *where* its patches
+lie (`docs/importance-network/leak-check/wynik.md`). `--robust` scores the same stage-2 networks
+again (same g, seed and chosen learning rate, test set, seeds 0..N-1) with two measures that
+such a label leak cannot raise:
+
+```
+caffeinate -i uv run bif-importance-network --robust          # all candidates, seeds 0..4
+uv run bif-importance-network --robust --report               # only (re)write the robust report
+uv run bif-importance-network --robust --candidates global --seeds 1 --classifier-epochs 1 \
+    --switch-epochs 1 --evaluator-epochs 1 --robust-results /tmp/robust-smoke.jsonl  # smoke run
+```
+
+- **Content sufficiency**: accuracy against the true label of an evaluator classifier that sees
+  the kept pixels and the 49-bit patch mask. It is trained on the training part with masks of
+  1..5 patches drawn independently of the image (30 epochs; seeds 0 and 1, stored as
+  `outputs/importance-network/evaluator_seed{0,1}.pt`, retrained with `--force`). Seed 0 gives
+  the results, seed 1 only their stability.
+- **Faithfulness to g**: the k selected patches are zeroed and the change of g's answer is
+  measured against its answer on the full image: the share of images whose class changes and
+  the mean drop of the probability of g's class.
+- Baselines (`random`: k uniform patches; `random-ink`: k patches with ink) and diagnostics
+  (`label-coder`: a choice that depends on the class only; the class from the mask alone; the
+  evaluator with the patches of an opposite-class image) are stored next to the candidates.
+- The learning rates are read from `--results` (stage 1), which is never written; a candidate
+  without a stage-1 grid is an error and is not trained. Records go to
+  `outputs/importance-network/robust.jsonl` (`--robust-results`), one per (name, seed, k), with
+  the post-hoc accuracy computed again. In the environment of the stage-2 records it must equal
+  them bit for bit, and a difference is reported as an error; elsewhere a warning replaces the
+  comparison. Resume and `--force` work as above; the run is one process (no `--jobs`/`--stages`).
+- `--robust --report` writes `docs/importance-network/mnist-robust-eval.md`: both measures with
+  their baselines and the robust criterion (max(2·σ, 0.01) against `mlp-paper`, per measure),
+  the robust winner (cheapest candidate meeting both), the post-hoc accuracy for comparison,
+  the diagnostics and the stability of the evaluator.
+
 ## Benchmark methods
 
 
